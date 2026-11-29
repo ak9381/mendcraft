@@ -207,10 +207,10 @@ export type IphoneMusicState = 'ready' | 'off';
 export function coerceIphoneMusic(v: unknown): IphoneMusicState | null {
   return v === 'ready' || v === 'off' ? v : null;
 }
-/** Laptop: send speaker presses to the iPhone? Connected there: yes. Not
- *  connected there: only when the laptop has no Spotify sign-in of its own
- *  (the iPhone then connects on the press). */
-export function routeToIphone(music: IphoneMusicState | null, paired: boolean, laptopSpotify: boolean): boolean {
-  if (!paired || !music) return false;
-  return music === 'ready' || !laptopSpotify;
+/** Laptop: send speaker presses to the iPhone? Whenever the paired iPhone has
+ *  the player, connected or not: the iPhone is the player (it plays to the
+ *  speaker on its Bluetooth) and connects on the first press. The laptop's
+ *  own Spotify sign-in is only used when no iPhone player is there. */
+export function routeToIphone(music: IphoneMusicState | null, paired: boolean, _laptopSpotify: boolean): boolean {
+  return paired && !!music;
 }

@@ -190,7 +190,7 @@ describe('laptop → iPhone over the relay', () => {
     expect(r.iphoneRan).toEqual([]);
     expect(r.web.run).toHaveBeenCalledTimes(1);
     expect(routeToIphone(null, true, true)).toBe(false);
-    expect(routeToIphone('off', true, true)).toBe(false);
+    expect(routeToIphone('off', true, true)).toBe(true); // the iPhone is the player even when the laptop has its own sign-in
     expect(routeToIphone('off', true, false)).toBe(true);
   });
 
