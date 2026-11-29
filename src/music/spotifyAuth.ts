@@ -1,7 +1,8 @@
 // Spotify Authorization Code with PKCE (no client secret). Tokens live in this
-// browser's localStorage. The Client ID is a public Vite env
-// (`VITE_SPOTIFY_CLIENT_ID`); when it is missing the UI shows "Spotify not set
-// up" and the built-in public-domain player keeps working.
+// browser's localStorage. The Client ID is public (see spotifyConfig.ts); a
+// build may override it with the Vite env `VITE_SPOTIFY_CLIENT_ID`. When no ID
+// is available the UI shows "Spotify not set up" and the built-in
+// public-domain player keeps working.
 //
 // Redirect URI is always `${origin}/spotify`. Connect opens a small pop-up so
 // she never leaves Mendcraft; the pop-up finishes PKCE at /spotify, tells the
@@ -12,6 +13,8 @@
 // limited to Spotify origins. Inside a Capacitor native shell the bounce
 // cannot return to the app, so Connect is sent to the hosted web app instead
 // (see isNativeMusicShell).
+
+import { SPOTIFY_PUBLIC_CLIENT_ID } from './spotifyConfig';
 
 export const SPOTIFY_AUTH_URL = 'https://accounts.spotify.com/authorize';
 export const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
@@ -57,9 +60,13 @@ export interface SpotifyEnv {
   VITE_SPOTIFY_CLIENT_ID?: string;
 }
 
-export function readClientId(
-  env: SpotifyEnv = ((import.meta as unknown as { env?: SpotifyEnv }).env ?? {}),
-): string | null {
+function buildEnv(): SpotifyEnv {
+  const env = (import.meta as unknown as { env?: SpotifyEnv }).env ?? {};
+  return { VITE_SPOTIFY_CLIENT_ID: env.VITE_SPOTIFY_CLIENT_ID?.trim() || SPOTIFY_PUBLIC_CLIENT_ID };
+}
+
+/** The env override wins; with no env passed, the committed public ID is used. */
+export function readClientId(env: SpotifyEnv = buildEnv()): string | null {
   const id = env.VITE_SPOTIFY_CLIENT_ID?.trim();
   return id ? id : null;
 }
