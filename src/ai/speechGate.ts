@@ -47,7 +47,9 @@ export function createSpeechGate(inner: ReadAloud, d: SpeechGateDeps): SpeechGat
   let waitingGesture = false;
   let chip: string | null = null;
   const render = (): void => {
-    const next = stuck ? (backup ? VOICE_BACKUP_LINE : VOICE_STUCK_LINE) : held !== null ? SOUND_OFF_CHIP : null;
+    // The Mac's voice covering for Chrome needs no chip (it distracted on camera); only
+    // a stuck Chrome with no backup, or sound held for a click, says so.
+    const next = stuck ? (backup ? null : VOICE_STUCK_LINE) : held !== null ? SOUND_OFF_CHIP : null;
     if (next === chip) return;
     chip = next;
     d.chip(next);
