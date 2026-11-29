@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createDeviceStore } from '../../src/canvas/deviceActions';
 import { listDevices } from '../../src/music/spotifyApi';
-import { createSpotifyAwareConnector, isDeviceGone, isPremiumRequired, isSpotifyAuthFailure, NO_DEVICE_NOTICE, NOT_CONNECTED_NOTICE, PREMIUM_NOTICE, SPOTIFY_CONNECT_LINE, pickSpotifyDevice, spotifyPlayingLine, spotifySearchQuery } from '../../src/canvas/spotifyConnector';
+import { createSpotifyAwareConnector, isDeviceGone, isPremiumRequired, isSpotifyAuthFailure, NO_DEVICE_NOTICE, NOT_CONNECTED_NOTICE, PREMIUM_NOTICE, VOLUME_DISALLOWED_NOTICE, SPOTIFY_CONNECT_LINE, pickSpotifyDevice, spotifyPlayingLine, spotifySearchQuery } from '../../src/canvas/spotifyConnector';
 import type { DeviceConnector } from '../../src/canvas/deviceActions';
 
 function rig(over: Partial<Parameters<typeof createSpotifyAwareConnector>[0]> = {}) {
@@ -276,6 +276,11 @@ describe('the chosen Spotify device is not sticky (a fake Spotify API)', () => {
     // It re-targets by itself once a device is back.
     asleep = false; devices = [{ id: 'd-phone', name: 'iPhone', type: 'Smartphone', isActive: false, volume: 0.5 }];
     expect(await r.c.run({ deviceId: 'speaker-a', next: true })).toMatchObject({ playing: true, playingOn: 'iPhone' });
+  });
+
+  it('403 VOLUME_CONTROL_DISALLOW (Spotify on an iPhone): says to use the speaker\'s own volume', async () => {
+    const r = rig({ setVolume: async () => { throw status(403, 'Player command failed: Cannot control device volume', 'VOLUME_CONTROL_DISALLOW'); } });
+    await expect(r.c.run({ deviceId: 'speaker-a', volume: 10 })).rejects.toThrow(VOLUME_DISALLOWED_NOTICE);
   });
 
   it('403: "Spotify needs Premium to control playback." — said, and shown on the tile by the store', async () => {

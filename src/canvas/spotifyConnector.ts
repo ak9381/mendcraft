@@ -23,6 +23,12 @@ export const NOW_PLAYING_GAP_MS = 600;
 export const NO_DEVICE_NOTICE = 'Open Spotify on your phone so it shows up, then try again.';
 export const PREMIUM_NOTICE = 'Spotify needs Premium to control playback.';
 export const NO_ANSWER_NOTICE = "Spotify didn't respond.";
+/** Spotify on an iPhone refuses remote volume (403 VOLUME_CONTROL_DISALLOW). */
+export const VOLUME_DISALLOWED_NOTICE = 'Spotify on this device doesn’t allow volume from here. Use the speaker’s own volume. Nothing changed.';
+export function isVolumeDisallowed(err: unknown): boolean {
+  const e = err as { reason?: string; message?: string } | null;
+  return e?.reason === 'VOLUME_CONTROL_DISALLOW' || /cannot control device volume/i.test(e?.message ?? '');
+}
 
 /** Spotify answers 403 (reason PREMIUM_REQUIRED) when a free account tries to control playback. */
 export function isPremiumRequired(err: unknown): boolean {
@@ -284,6 +290,7 @@ export function createSpotifyAwareConnector(deps: SpotifyConnectorDeps): DeviceC
         }
         if (isSpotifyAuthFailure(err)) signedOut();
         if (isPremiumRequired(err)) refuse(PREMIUM_NOTICE);
+        if (isVolumeDisallowed(err)) refuse(VOLUME_DISALLOWED_NOTICE);
         refuse(NO_ANSWER_NOTICE);
       }
     },
