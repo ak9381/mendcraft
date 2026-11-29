@@ -1,6 +1,7 @@
 # Mendcraft
 
 [![Live app](https://img.shields.io/badge/live-mendcraft.web.app-1a73e8)](https://mendcraft.web.app)
+[![CI](https://github.com/ak9381/mendcraft/actions/workflows/ci.yml/badge.svg)](https://github.com/ak9381/mendcraft/actions/workflows/ci.yml)
 [![Judges tour](https://img.shields.io/badge/judges-start%20here-34a853)](https://mendcraft.web.app/judges)
 [![Firebase AI Logic](https://img.shields.io/badge/Firebase-AI%20Logic-ffca28)](#where-to-see-firebase-ai-logic-in-the-code)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
@@ -285,6 +286,7 @@ stand), a Nothing phone (Android), a WiZ bulb and Spotify Premium.
 | Point to connect the lamp | iPhone camera, 28 Nov: "Recognised: smart bulb · this crop went to Gemini · 35.9 KB" |
 | iPhone on-device model | The builder's iPhone during the 28 and 29 Nov shoot; the app showed "Apple · on device" |
 | Devices board | Laptop with the real lamp, stand and phones, 28 Nov |
+| Gemini-written connector code | Live site with real Gemini: code written, checked, approved, run in the sandbox; the real lamp switched off, 29 Nov |
 | Build the dashboard | Laptop, 29 Nov: Nano draft at 0 B, Gemini 8.0 KB on the receipt, approved; then lamp, stand and Spotify controlled from the tiles |
 | Four-finger move to a phone | Laptop to the Nothing phone, 29 Nov |
 | Floor plan, add a study, 3D | Laptop, 29 Nov |
