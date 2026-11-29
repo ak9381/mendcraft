@@ -104,6 +104,6 @@ Automated checks:
 
 ## Not yet done
 
-- **Not yet tried on the real WiZ lamp.** The path to the bulb is the same `checkPlanned` → `sendChecked` the data connector already uses on the real lamp, but code-written requests have only been sent to a fake bridge client and the SIM lamp.
+- **Tried on the real WiZ lamp (29 Nov 2026).** On the live site, real Gemini wrote the connector code (993 B), it passed every check, it was approved, and "turn off the lamp" ran it in the Worker sandbox ("Connector code ran in the sandbox · 1 request checked"); the real lamp switched off.
 - The replayed reply (`tests/fixtures/written/gemini.connector.json`) is hand-written. Re-record it from a live Gemini run.
 - Code must come with a data connector, which is its fallback. A code-only connector is refused.
