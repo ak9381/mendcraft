@@ -116,6 +116,23 @@ describe('the practice step', () => {
     expect(app).toContain("handPractice({ kind: 'palmCursor'");
   });
 
+  it('camera busy, then freed: Try again starts the practice from the same card', async () => {
+    const start = { ok: false, why: 'Camera is busy in another app or tab.' };
+    const f = fakeHands(start);
+    const p = createPractice({ doc: document, hands: f.hands, openReview: async () => {}, reviewOpen: () => false });
+    const run = p.run();
+    q<HTMLButtonElement>('.mc-practice-on')!.click();
+    expect(await run).toBe('no-camera');
+    start.ok = true;
+    q<HTMLButtonElement>('.mc-practice-retry')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(f.isOn()).toBe(true);
+    expect(f.subs.size).toBe(1);
+    expect(q('.mc-practice-off')).toBeNull();
+    await p.leave();
+    expect(f.isOn()).toBe(false);
+  });
+
   it('camera denied or missing: says so, and the tour can still be watched', async () => {
     const f = fakeHands({ ok: false, why: 'Camera blocked — allow it in the address bar.' });
     const p = createPractice({ doc: document, hands: f.hands, openReview: async () => {}, reviewOpen: () => false });
@@ -125,6 +142,7 @@ describe('the practice step', () => {
     expect(q('.mc-practice-off')?.textContent).toBe('Camera is off — you can still watch the tour.');
     expect(PRACTICE_NO_CAMERA).toBe('Camera is off — you can still watch the tour.');
     expect(q('.mc-practice-why')?.textContent).toBe('Camera blocked — allow it in the address bar.');
+    expect(q<HTMLButtonElement>('.mc-practice-retry')?.textContent).toBe('Try again');
     await p.leave();
     expect(f.set).toHaveBeenCalledTimes(1);
     expect(q('.mc-practice-off')).toBeTruthy();

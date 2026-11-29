@@ -128,6 +128,14 @@ export function createPractice(o: PracticeOptions): Practice {
     el.querySelector('.mc-practice-off')!.textContent = PRACTICE_NO_CAMERA;
     const w = el.querySelector<HTMLElement>('.mc-practice-why')!;
     if (why) w.textContent = why; else w.remove();
+    // A judge may close the tab or app holding the camera, then retry here:
+    // the tour has moved on, but the practice can still start from this card.
+    const actions = doc.createElement('div');
+    actions.className = 'mc-practice-actions';
+    const again = button('mc-practice-retry', 'Try again', true);
+    again.addEventListener('click', () => { void start(again); });
+    actions.append(again);
+    el.append(actions);
     settle('no-camera');
   }
 
