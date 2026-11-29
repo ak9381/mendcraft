@@ -1067,10 +1067,10 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
   font-size: 0.9rem; color: var(--text);
 }
 .mc-away-back { min-height: 2.2rem; border-radius: 999px; }
-/* Stacked above the engine bar and the phones row, never on top of them. */
-.mc-canvas:has(.mc-engine-bar) .mc-away { bottom: 140px; }
-.mc-canvas:has(.mc-paired-row:not([hidden]):not(.is-docked)) .mc-away { bottom: 124px; }
-.mc-canvas:has(.mc-engine-bar):has(.mc-paired-row:not([hidden]):not(.is-docked)) .mc-away { bottom: 204px; }
+/* Top-left, in the canvas's empty corner: never over a board's controls,
+   the engine bar or the phones row (bottom-centre covered the speaker tile). */
+.mc-canvas .mc-away { top: 72px; left: 16px; bottom: auto; transform: none; justify-content: flex-start; flex-direction: column; align-items: flex-start; max-width: 240px; }
+.mc-canvas .mc-away-chip { flex-wrap: wrap; border-radius: 16px; }
 .mc-frame[data-away] { display: none; }
 
 /* Hand skeletons must paint ABOVE the tools bar (z 51) and the hand cluster
