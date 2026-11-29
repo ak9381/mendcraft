@@ -17,23 +17,37 @@ is Kannada. Mendcraft is one canvas in Chrome. You ask for what you need by
 voice or with a hand gesture, and every result comes back as a proposal you
 approve.
 
-<!-- HERO: screenshot or GIF of the canvas goes here, e.g. docs/hero.png -->
+![The dashboard Mendcraft built from one sentence: lamp, gimbal and speaker tiles, with a hand pointing at the lamp's Power button](docs/screens/hero.jpg)
+
+<sub>A real frame from the demo video: the dashboard Nano drafted and Gemini improved,
+with the lamp on at 60 % and a tracked hand pointing at Power.</sub>
+
 **Demo video:** VIDEO_URL
 
 Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 12 Nov 2026).
 
 **Contents:** [Judges: start here](#judges-start-here) ·
-[How the hybrid works](#how-the-hybrid-works) ·
+[How the hybrid works](#how-the-hybrid-works) · [System](#system) ·
 [Firebase AI Logic in the code](#where-to-see-firebase-ai-logic-in-the-code) ·
 [Features](#features) · [Privacy](#privacy) ·
 [What was verified where](#what-was-verified-where) ·
-[Run it locally](#run-it-locally) · [Platforms](#platforms) ·
+[Run it locally](#run-it-locally) · [Repo map](#repo-map) ·
+[Platforms](#platforms) ·
 [Prior work](#prior-work) ·
 [License](#license)
 
 ---
 
 ## Judges: start here
+
+| | | |
+| --- | --- | --- |
+| [![AI monitor](docs/screens/01-ai-monitor.jpg)](docs/screens/01-ai-monitor.jpg) | [![Receipt](docs/screens/02-receipt.jpg)](docs/screens/02-receipt.jpg) | [![Floor plan](docs/screens/03-floor-plan.jpg)](docs/screens/03-floor-plan.jpg) |
+| AI monitor: Nano on the laptop heard the ask, Gemini got 8.0 KB | Review card receipt: Nano 0 B, Gemini 8.0 KB, nothing changes until you approve | Floor plan after "add a study": Nano could not make that edit, so Gemini did (1.3 KB) and the receipt said so |
+| [![Door check](docs/screens/04-door-check.jpg)](docs/screens/04-door-check.jpg) | [![3D view](docs/screens/05-3d.jpg)](docs/screens/05-3d.jpg) | [![Kannada pack](docs/screens/06-kannada.jpg)](docs/screens/06-kannada.jpg) |
+| Door check: four doors under the 815 mm clear width minimum | "show 3D": the same plan, drawn locally, 0 B sent | Kannada pack review: only the English labels went to Gemini (2.5 KB) |
+
+All six are frames from the demo video, recorded on the real laptop on 29 Nov 2026.
 
 1. **No setup:** open **https://mendcraft.web.app/judges** in desktop Chrome.
    It plays a tour on the real canvas by itself. The AI answers are prepared
@@ -97,6 +111,52 @@ again every time it loads.
 Not model calls: hand and face tracking (MediaPipe, in the browser), Chrome's
 speech recognition, the browser's voices for read aloud, and the fixed device
 rules (for example lamp brightness limits).
+
+---
+
+## System
+
+```mermaid
+flowchart LR
+  subgraph Laptop["Laptop: canvas in desktop Chrome"]
+    NANO[Gemini Nano on device<br/>via Firebase AI Logic]
+    MP[MediaPipe hands and face<br/>in the browser]
+    REC[Review cards and receipts<br/>bytes counted per request]
+  end
+  subgraph Firebase
+    AIL[AI Logic → Gemini]
+    AC[App Check<br/>reCAPTCHA Enterprise]
+    RC[Remote Config<br/>cloud model name]
+    FS[Firestore<br/>relay rooms]
+    HO[Hosting<br/>mendcraft.web.app]
+  end
+  subgraph Phones
+    IOS[iPhone app<br/>Apple on-device model,<br/>camera, DockKit gimbal]
+    AND[Android app<br/>same canvas]
+    WEB[Any phone browser<br/>Join laptop]
+  end
+  Laptop -->|redacted prompt,<br/>limited-use App Check token| AIL
+  AC -. guards .- AIL
+  RC -->|model name| Laptop
+  HO -->|web app| Laptop
+  Laptop <-->|boards, pairing, point results| FS
+  FS <--> IOS
+  FS <--> AND
+  FS <--> WEB
+  IOS -->|one point photo| AIL
+  Laptop -->|HTTP to 127.0.0.1| BR[Local WiZ bridge] -->|UDP on the LAN| LAMP[Lamp]
+  Laptop -->|Spotify Web API| SPK[Speaker]
+```
+
+The phone relay is Firestore: an unguessable room id with an append only
+message list ([src/relay/firestoreTransport.ts](src/relay/firestoreTransport.ts),
+[firestore.rules](firestore.rules)). Phones join by a sound chime that carries
+the room code. The lamp is reached only through the local bridge because
+browsers cannot send UDP ([src/devices/connectorTransport.ts](src/devices/connectorTransport.ts));
+in the iPhone app the same request goes through
+[ios-src/MendcraftLanPlugin.swift](ios-src/MendcraftLanPlugin.swift). The
+longer write-up, with file paths for every part, is
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
 
@@ -262,6 +322,29 @@ npm run wiz-bridge           # optional: a real WiZ bulb on your network; prints
   (sign-in uses PKCE). `VITE_SPOTIFY_CLIENT_ID` overrides it.
 - **Phone apps:** Capacitor projects in `android/` and `ios/`; the Swift
   sources live in `ios-src/` (see [ios/README.md](ios/README.md)).
+
+---
+
+## Repo map
+
+| Folder | What lives there |
+| --- | --- |
+| [src/ai](src/ai) | Firebase AI Logic setup and both models (`hybrid.ts`), redaction, the 2 s cloud backup, the Apple model bridge, byte counting (`cloudFetchWatch.ts`) |
+| [src/canvas](src/canvas) | The canvas: turns, engine choice, surface plan and gate, review cards, engine bar, tiles, gestures, phone join, judges tour, replay engine |
+| [src/devices](src/devices) | Connectors as data and their interpreter, transport rules, WiZ client, device identify, gimbal follow |
+| [src/plan](src/plan) | Floor plan document, geometry, door check, 3D, DXF export |
+| [src/firebase](src/firebase) | Firebase app, App Check, debug token, Remote Config, telemetry |
+| [src/music](src/music) | Spotify sign-in (PKCE) and Web API, music controls |
+| [src/relay](src/relay) | Phone relay over Firestore, sound pairing, sessions, message checks |
+| [src/input](src/input) | MediaPipe hands and face, voice input, gesture logic |
+| [src/artifacts](src/artifacts) | Approved results stored in IndexedDB and checked on load |
+| [src/judges](src/judges) | The /judges landing page |
+| [ios-src](ios-src) | Swift sources for the iPhone app: Apple on-device model, DockKit gimbal, LAN, Spotify |
+| [ios](ios) | iOS Capacitor project notes and plugin copies (the Xcode project is generated) |
+| [android](android) | Android Capacitor project and Java plugins |
+| [tests](tests) | Vitest unit tests, replay fixtures in `tests/fixtures`, command eval sets |
+| [scripts](scripts) | WiZ bridge, e2e journey, fixture recording, iOS setup |
+| [docs](docs) | Architecture, privacy, console steps, accuracy, submission text, screenshots |
 
 ---
 
