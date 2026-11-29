@@ -19,7 +19,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Type check and build
-        run: npm run build
+      # The production build needs the real Firebase web key (see src/firebase/envGuard.ts),
+      # which is not stored in GitHub, so CI type-checks and runs the full test suite.
+      - name: Type check
+        run: npx tsc --noEmit -p .
       - name: Tests
         run: npx vitest run

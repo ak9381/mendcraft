@@ -17,7 +17,7 @@ is Kannada. Mendcraft is one canvas in Chrome. You ask for what you need by
 voice or with a hand gesture, and every result comes back as a proposal you
 approve.
 
-![The dashboard Mendcraft built from one sentence: lamp, gimbal and speaker tiles, with a hand pointing at the lamp's Power button](docs/screens/hero.jpg)
+![The dashboard Mendcraft built from one sentence: lamp, gimbal and speaker tiles, with "Done: dashboard"](docs/screens/hero.jpg)
 
 <sub>A real frame from the demo video: the dashboard Nano drafted and Gemini improved,
 with the lamp on at 60 % and a tracked hand pointing at Power.</sub>
