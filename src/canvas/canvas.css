@@ -1064,6 +1064,10 @@
   font-size: 0.9rem; color: var(--text);
 }
 .mc-away-back { min-height: 2.2rem; border-radius: 999px; }
+/* Stacked above the engine bar and the phones row, never on top of them. */
+.mc-canvas:has(.mc-engine-bar) .mc-away { bottom: 140px; }
+.mc-canvas:has(.mc-paired-row:not([hidden]):not(.is-docked)) .mc-away { bottom: 124px; }
+.mc-canvas:has(.mc-engine-bar):has(.mc-paired-row:not([hidden]):not(.is-docked)) .mc-away { bottom: 204px; }
 .mc-frame[data-away] { display: none; }
 
 /* Hand skeletons must paint ABOVE the tools bar (z 51) and the hand cluster
