@@ -41,6 +41,61 @@ Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 1
 
 ## Judges: start here
 
+1. **No setup:** open **https://mendcraft.web.app/judges** in desktop Chrome.
+   It plays a tour on the real canvas by itself. The AI answers are prepared
+   replies and the lamp, speaker, stand and phones are simulated. A badge says
+   "Demo · prepared AI answers · simulated devices" the whole time. No camera,
+   no microphone, no keys. Press **Try it live** at any point to open the real
+   canvas.
+2. **Live app:** open **https://mendcraft.web.app** in desktop Chrome with
+   Gemini Nano turned on (`chrome://flags`, "Gemma 4 for Built-in AI", then
+   relaunch). Without Nano it still works on Gemini and says so on screen.
+   Step by step script: [docs/submission/TESTING.md](docs/submission/TESTING.md).
+3. **Add a phone, no install:** open https://mendcraft.web.app in the phone's
+   browser. A narrow screen gets the phone layout of the same canvas, with a
+   **Join laptop** button. On the laptop, choose **Join a phone** and tap to
+   play the chime. On the phone, tap **Join laptop**, allow the microphone and
+   hold the phone near the laptop; it hears the code in the chime and joins. If
+   the microphone is off, type the code the laptop shows under the chime
+   button. Both need the network. A joined phone can receive
+   boards from the laptop. The gimbal, pointing with the phone's camera and the
+   Apple on-device model need the iPhone app.
+
+**A 2-minute script for the live app.** Type each line into "Type or say a
+command…" and press Go. Every result opens a review card with a receipt;
+nothing changes until you press **Approve**.
+
+| Type this | What you should see |
+| --- | --- |
+| `build the dashboard` | Nano drafts on your laptop (0 B), Gemini improves it; the receipt shows the bytes; approve and the tiles appear |
+| `draw the floor plan`, then `check accessibility` | A plan, then every door checked against the 815 mm minimum |
+| `add a study next to bedroom 2` | An edit to the plan; the receipt names the model that made it |
+| `show 3D` | The same plan in 3D, drawn locally, 0 B sent |
+| `add Kannada`, approve, then `undo` | The interface switches to Kannada and back |
+| **More → Demo → Simulate offline**, then `build the dashboard` | Nano still drafts with no cloud; anything that needs Gemini says so and changes nothing |
+
+Lamps, speakers and the gimbal need the real hardware, so without it those
+tiles say what is missing. Gemini-written connector code, shown in the video,
+needs a lamp on your network (see [docs/CONNECTOR-CODE.md](docs/CONNECTOR-CODE.md)).
+
+**The iPhone app** is not on the App Store or TestFlight. It is built from this
+repo with Xcode on a Mac (see [Platforms → iOS](#ios)); judges see its parts in
+the demo video: the phone camera, the gimbal following a hand, and Apple's
+on-device model alongside Gemini through Firebase AI Logic.
+
+What to look for while it runs:
+
+- The engine bar at the bottom: a **Nano** card ("on this device"), a
+  **Gemini** card ("cloud") and **N B sent to cloud**.
+- The receipt on every review card, for example "Drafted by Nano on this
+  device · 0 B; improved by Gemini · 8.0 KB" (the dashboard in the video).
+- When Nano is missing, the route line says "Gemini · cloud — Nano isn't
+  available here, so Deep drafted it". In the app, Quick means Nano and Deep
+  means Gemini. The app never hides which model ran.
+- **More → AI monitor** shows every model call, per device, as it happens.
+
+**What it looks like**
+
 | | | |
 | --- | --- | --- |
 | [![AI monitor](docs/screens/01-ai-monitor.jpg)](docs/screens/01-ai-monitor.jpg) | [![Receipt](docs/screens/02-receipt.jpg)](docs/screens/02-receipt.jpg) | [![Floor plan](docs/screens/03-floor-plan.jpg)](docs/screens/03-floor-plan.jpg) |
@@ -62,37 +117,6 @@ The top row comes from the laptop's screen recordings and the AI monitor capture
 camera glasses (point of view), 12 is the iPhone's screen recording and 13 is the Android phone's screen recording. Frames are cropped,
 gently brightened where the room was dim, and blurred where they showed a face, a brand name or a logo. Take, timecode and date for
 every image: [docs/screens/README.md](docs/screens/README.md).</sub>
-
-1. **No setup:** open **https://mendcraft.web.app/judges** in desktop Chrome.
-   It plays a tour on the real canvas by itself. The AI answers are prepared
-   replies and the lamp, speaker, stand and phones are simulated. A badge says
-   "Demo · prepared AI answers · simulated devices" the whole time. No camera,
-   no microphone, no keys. Press **Try it live** at any point to open the real
-   canvas.
-2. **Live app:** open **https://mendcraft.web.app** in desktop Chrome with
-   Gemini Nano turned on (`chrome://flags`, "Gemma 4 for Built-in AI", then
-   relaunch). Without Nano it still works on Gemini and says so on screen.
-   Step by step script: [docs/submission/TESTING.md](docs/submission/TESTING.md).
-3. **Add a phone, no install:** open https://mendcraft.web.app in the phone's
-   browser. A narrow screen gets the phone layout of the same canvas, with a
-   **Join laptop** button. On the laptop, choose **Join a phone** and tap to
-   play the chime. On the phone, tap **Join laptop**, allow the microphone and
-   hold the phone near the laptop; it hears the code in the chime and joins. If
-   the microphone is off, type the code the laptop shows under the chime
-   button. Both need the network. A joined phone can receive
-   boards from the laptop. The gimbal, pointing with the phone's camera and the
-   Apple on-device model need the iPhone app.
-
-What to look for while it runs:
-
-- The engine bar at the bottom: a **Nano** card ("on this device"), a
-  **Gemini** card ("cloud") and **N B sent to cloud**.
-- The receipt on every review card, for example "Drafted by Nano on this
-  device · 0 B; improved by Gemini · 8.0 KB" (the dashboard in the video).
-- When Nano is missing, the route line says "Gemini · cloud — Nano isn't
-  available here, so Deep drafted it". In the app, Quick means Nano and Deep
-  means Gemini. The app never hides which model ran.
-- **More → AI monitor** shows every model call, per device, as it happens.
 
 ---
 
