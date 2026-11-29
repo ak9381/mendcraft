@@ -445,6 +445,12 @@ afterFirstPaint(() => {
     // feed forwarder and the re-announce (joinPhoneSession).
     const h = handle;
     const sim = simRun;
+    // What the announce carries: sensing / stand, and this iPhone's player.
+    const announceStatus = (): object | null => {
+      const sense = h.phoneSenseStatus();
+      const music = h.phoneMusicStatus();
+      return sense || music ? { ...(sense ?? {}), ...(music ?? {}) } : null;
+    };
     // A board the laptop really sent lights up once ("Moved from laptop");
     // the gate remembers the last send, so replays and reloads stay quiet.
     const arrival = { gate: createArrivalGate((() => { try { return localStorage; } catch { return null; } })()), now: () => Date.now() };
@@ -480,14 +486,17 @@ afterFirstPaint(() => {
         // The laptop's gimbal tile: follow me / follow my hands / hold still.
         // Same handler as the spoken phrase; the re-announce reports the result.
         if (phonePlatform === 'ios') s?.onGimbalMode?.((mode) => h.gimbalMode(mode));
+        // The laptop's speaker presses: this iPhone's own Spotify player runs
+        // them and answers with what Spotify reports (music/iphoneMusic.ts).
+        if (phonePlatform === 'ios') s?.onMusicPress?.((press) => { void h.musicPress(press, (text) => s.sendCommand({ kind: 'musicReply', text })).catch(() => undefined); });
       },
-      joinExtras: { announceStatus: () => h.phoneSenseStatus() },
+      joinExtras: { announceStatus: () => announceStatus() },
     });
     // A sensing change re-announces at once (the laptop row reads it).
     h.onPhoneSenseChange(() => {
       if (!guestSession) return;
       const storage = (() => { try { return localStorage; } catch { return null; } })();
-      announcePhone(guestSession, phonePlatform, { deviceId: storage ? ensureDeviceId(storage) : undefined, native: isPhone, refresh: true, status: () => h.phoneSenseStatus() });
+      announcePhone(guestSession, phonePlatform, { deviceId: storage ? ensureDeviceId(storage) : undefined, native: isPhone, refresh: true, status: () => announceStatus() });
     });
     // Sim + dev/e2e build: feed a relay `state` snapshot (wire JSON) through the
     // SAME path a real one takes (coerceSnapshot, then applyGuestSnapshot).

@@ -12,6 +12,7 @@ import {
   isSessionId,
   parsePing,
   parseAttention,
+  parseMusicPress,
   isAttentionWho,
   ATTENTION_MIN_GAP_MS,
   type AttentionWho,
@@ -22,6 +23,7 @@ import {
   type GimbalCueKind,
   generateRoomToken,
   generatePairCode,
+  type MusicPress,
   type MusicStatus,
   type PairState,
   type RandomBytes,
@@ -101,6 +103,11 @@ export interface HostSession extends SessionBase {
   /** Ask the docked iPhone to switch gimbal mode (an allow-listed word, no
    *  user content). Resolves false when not paired, true once published. */
   sendGimbalMode(mode: GimbalModeKind): Promise<boolean>;
+  /** One speaker press for the paired iPhone's own Spotify player (validated
+   *  here; this session's sid is stamped on it). Resolves false when not
+   *  paired or malformed, true once published. The reply comes back as a
+   *  phone 'musicReply' command through onCommand. */
+  sendMusicPress(press: Omit<MusicPress, 'sid'>): Promise<boolean>;
 }
 
 /** Read-only-ish /control dashboard view: it reads snapshots, and can REQUEST a run
@@ -145,6 +152,9 @@ export interface GuestSession extends SessionBase {
   onGimbalCue(cb: (kind: GimbalCueKind) => void): void;
   /** The host asked for a gimbal mode switch (validated). */
   onGimbalMode(cb: (mode: GimbalModeKind) => void): void;
+  /** The host relayed a speaker press for this iPhone's player (validated,
+   *  and only from the host session this phone knows). */
+  onMusicPress?(cb: (press: MusicPress) => void): void;
 }
 
 /** Messages held while a session does not yet know its own start time. */
@@ -547,6 +557,13 @@ export async function createHostSession(
       modeLimiter.mark(mode);
       return true;
     },
+    sendMusicPress: async (press) => {
+      if (core.state !== 'paired') return false;
+      const text = JSON.stringify({ ...press, sid });
+      if (!parseMusicPress(text)) return false;
+      await transport.publish(token, { v: 1, from: 'host', type: 'cmd', cmd: { kind: 'musicPress', text } });
+      return true;
+    },
     publishState,
     admitMore: async () => {
       if (core.isClosed()) return;
@@ -589,6 +606,7 @@ export async function createGuestSession(
   let senseCb: ((platform: string) => void) | null = null;
   let cueCb: ((kind: GimbalCueKind) => void) | null = null;
   let modeCb: ((mode: GimbalModeKind) => void) | null = null;
+  let musicPressCb: ((press: MusicPress) => void) | null = null;
   // The receiver enforces its own gap (1.5 s, jitter-tolerant), whatever the sender does.
   const cueLimiter = createCueLimiter(GIMBAL_CUE_RECEIVE_GAP_MS, opts.now);
   // The phone gates modes too (same 1 s gap, repeats dropped), whatever the sender does.
@@ -652,6 +670,11 @@ export async function createGuestSession(
     } else if (msg.type === 'cmd' && msg.from === 'host' && msg.cmd.kind === 'gimbalMode') {
       const mode = msg.cmd.text;
       if (isGimbalMode(mode) && modeCb && modeLimiter.allow(mode)) modeCb(mode);
+    } else if (msg.type === 'cmd' && msg.from === 'host' && msg.cmd.kind === 'musicPress') {
+      // Only from the laptop session this phone already knows (never a press
+      // replayed from an earlier session).
+      const press = parseMusicPress(msg.cmd.text);
+      if (press && hostSid && press.sid === hostSid) musicPressCb?.(press);
     } else if (msg.type === 'privacyReply') {
       const wait = pending.get(msg.reply.jobId);
       if (wait) {
@@ -695,6 +718,9 @@ export async function createGuestSession(
     },
     onGimbalMode: (cb) => {
       modeCb = cb;
+    },
+    onMusicPress: (cb) => {
+      musicPressCb = cb;
     },
     onWhoIsThere: (cb) => {
       whoCb = cb;

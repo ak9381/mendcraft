@@ -218,9 +218,79 @@ export type RelayRole = 'host' | 'phone' | 'control';
 //     the host's current session id. This round trip is the phone's only
 //     proof that the laptop hears it ("Laptop ✓"); a hello or an old state
 //     message in the room is not. Handled inside the sessions.
+//   • 'musicPress' — host → the paired iPhone: one speaker press for the
+//     iPhone's own Spotify player (the laptop never plays audio). text: JSON
+//     {id, sid, op, volume?, uri?} — op one of MUSIC_OPS, sid the host's
+//     session (the iPhone takes it only from the session it knows), uri only a
+//     spotify: uri. 'musicReply' — iPhone → host: JSON {id, ok, connected,
+//     playing, track, artist, volume?, line?} for that id. Parsed by
+//     parseMusicPress / parseMusicReply.
 export type RelayCommandKind =
   | 'undo' | 'redo' | 'command' | 'nudge' | 'mic' | 'transfer' | 'announce' | 'aiEvent' | 'whoIsThere'
-  | 'sensePoint' | 'pointResult' | 'gimbalCue' | 'gimbalMode' | 'ping' | 'pong' | 'attention' | 'codeOpen';
+  | 'sensePoint' | 'pointResult' | 'gimbalCue' | 'gimbalMode' | 'ping' | 'pong' | 'attention' | 'codeOpen'
+  | 'musicPress' | 'musicReply';
+
+/** The only speaker presses the laptop may relay to the iPhone's player. */
+/** 'state' only reads what plays and the volume (no change). */
+export type MusicOp = 'play' | 'pause' | 'next' | 'previous' | 'volume' | 'state';
+export const MUSIC_OPS: readonly MusicOp[] = ['play', 'pause', 'next', 'previous', 'volume', 'state'];
+export interface MusicPress {
+  /** One-time id; the reply carries it back. */
+  id: string;
+  /** The host session that sent it. */
+  sid: string;
+  op: MusicOp;
+  /** op 'volume': 0–100. */
+  volume?: number;
+  /** op 'play': a spotify: uri to start (else a plain resume). */
+  uri?: string;
+}
+export interface MusicReply {
+  id: string;
+  /** The press really ran on the iPhone's player. */
+  ok: boolean;
+  connected: boolean;
+  playing: boolean;
+  track: string;
+  artist: string;
+  volume?: number;
+  /** What to say / show (why nothing played, or the playing line). */
+  line?: string;
+}
+/** Max length of a 'musicPress'/'musicReply' JSON blob. */
+export const MUSIC_JSON_MAX = 1200;
+const SPOTIFY_URI = /^spotify:[a-z]+:[A-Za-z0-9]{1,64}$/;
+const isOp = (v: unknown): v is MusicOp => typeof v === 'string' && (MUSIC_OPS as readonly string[]).includes(v);
+const shortStr = (v: unknown, max = 200): string => (typeof v === 'string' ? v.slice(0, max) : '');
+/** Parse a 'musicPress' payload; null when malformed. */
+export function parseMusicPress(text: unknown): MusicPress | null {
+  if (typeof text !== 'string' || text.length > MUSIC_JSON_MAX) return null;
+  let o: Record<string, unknown>;
+  try { o = JSON.parse(text) as Record<string, unknown>; } catch { return null; }
+  if (!o || typeof o !== 'object' || !isSessionId(o.id) || !isSessionId(o.sid) || !isOp(o.op)) return null;
+  const out: MusicPress = { id: o.id, sid: o.sid, op: o.op };
+  if (o.op === 'volume') {
+    if (typeof o.volume !== 'number' || !Number.isFinite(o.volume) || o.volume < 0 || o.volume > 100) return null;
+    out.volume = Math.round(o.volume);
+  }
+  if (o.uri !== undefined) {
+    if (o.op !== 'play' || typeof o.uri !== 'string' || !SPOTIFY_URI.test(o.uri)) return null;
+    out.uri = o.uri;
+  }
+  return out;
+}
+/** Parse a 'musicReply' payload; null when malformed. */
+export function parseMusicReply(text: unknown): MusicReply | null {
+  if (typeof text !== 'string' || text.length > MUSIC_JSON_MAX) return null;
+  let o: Record<string, unknown>;
+  try { o = JSON.parse(text) as Record<string, unknown>; } catch { return null; }
+  if (!o || typeof o !== 'object' || !isSessionId(o.id) || typeof o.ok !== 'boolean') return null;
+  const out: MusicReply = { id: o.id, ok: o.ok, connected: o.connected === true, playing: o.connected === true && o.playing === true, track: shortStr(o.track), artist: shortStr(o.artist) };
+  if (typeof o.volume === 'number' && Number.isFinite(o.volume) && o.volume >= 0 && o.volume <= 100) out.volume = Math.round(o.volume);
+  const line = shortStr(o.line, 300);
+  if (line) out.line = line;
+  return out;
+}
 
 /** The only DockKit animations the laptop may ask for (no user content). */
 export type GimbalCueKind = 'yes' | 'no' | 'wakeup';
@@ -419,7 +489,7 @@ export type RelayMessage =
   /** Hub → phone: names filled back, plus the route line and Gemini byte count. */
   | { v: 1; from: 'host'; type: 'privacyReply'; reply: PrivacyReply };
 
-const COMMAND_KINDS: readonly string[] = ['undo', 'redo', 'command', 'nudge', 'mic', 'transfer', 'announce', 'aiEvent', 'whoIsThere', 'sensePoint', 'pointResult', 'gimbalCue', 'gimbalMode', 'ping', 'pong', 'attention', 'codeOpen'];
+const COMMAND_KINDS: readonly string[] = ['undo', 'redo', 'command', 'nudge', 'mic', 'transfer', 'announce', 'aiEvent', 'whoIsThere', 'sensePoint', 'pointResult', 'gimbalCue', 'gimbalMode', 'ping', 'pong', 'attention', 'codeOpen', 'musicPress', 'musicReply'];
 /** Kinds whose `text` is a JSON payload (parsed by the canvas), not an utterance. */
 const JSON_KINDS: readonly string[] = ['transfer', 'announce', 'aiEvent', 'sensePoint', 'pointResult', 'ping', 'pong'];
 
@@ -444,6 +514,8 @@ export function validateCommand(raw: unknown): RelayCommand | null {
   // 'gimbalCue' carries one allow-listed word and nothing else.
   if (c.kind === 'gimbalCue') return isGimbalCue(c.text) ? { kind: 'gimbalCue', text: c.text } : null;
   if (c.kind === 'gimbalMode') return isGimbalMode(c.text) ? { kind: 'gimbalMode', text: c.text } : null;
+  if (c.kind === 'musicPress') return parseMusicPress(c.text) ? { kind: 'musicPress', text: c.text as string } : null;
+  if (c.kind === 'musicReply') return parseMusicReply(c.text) ? { kind: 'musicReply', text: c.text as string } : null;
   // 'attention' carries one allow-listed word and the host session id.
   if (c.kind === 'attention') return parseAttention(c.text) ? { kind: 'attention', text: c.text as string } : null;
   if (c.kind === 'nudge' && !(isUnit(c.dx) && isUnit(c.dy) && (c.dx || c.dy))) return null;

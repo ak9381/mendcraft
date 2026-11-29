@@ -53,7 +53,9 @@ import { deviceStateAnswer } from './deviceStateAnswer';
 import { clearHostToken, loadHostToken, loadLayout, openCodeStore, saveHostToken, saveLayout } from '../relay/pairingStore';
 import { buildControlSnapshot } from '../relay/controlSnapshot';
 import type { HostSession } from '../relay/session';
-import type { GimbalCueKind, GimbalModeKind } from '../relay/protocol';
+import type { GimbalCueKind, GimbalModeKind, MusicPress } from '../relay/protocol';
+import { answerMusicPress, coerceIphoneMusic, createMusicRelayClient, createNativeMusicConnector, musicPatch, routeToIphone, runMusicOnPlugin, type IphoneMusicState, type MusicAsk, type MusicResult } from '../music/iphoneMusic';
+import { coerceNativeState, getNativeSpotify } from '../music/nativeSpotify';
 import { GIMBAL_MODE_WORDS, GIMBAL_NO_PHONE, GIMBAL_TILE_LABEL, gimbalPress, gimbalTileState, planHasGimbal } from './gimbalTile';
 import { createCanvasInputs } from './canvasInputs';
 import { followWhileBuilding, HANDS_PAUSED, NO_GIMBAL_WHY, parseGimbalSpeech, POINT_NEEDS_LAPTOP, SCAN_LIVE_WHY } from './gimbalCanvas';
@@ -76,7 +78,7 @@ import { applyRealLamps, discoverRealLamps, fitLampTiles, isManagedLampId, manag
 import { answeringDevices, createDismissals, isHerChange, keepRoomDevices, keptRoomLine } from './roomRebuild';
 import { SPOTIFY_SPEAKER_ID, SPOTIFY_SPEAKER_LABEL, createSpotifyAwareConnector, isSpeakerDevice, playingLine, type MusicWhere } from './spotifyConnector';
 import * as spotifyApi from '../music/spotifyApi';
-import { getValidAccessToken, isNativeMusicShell, listenSpotifyAuthResult, loadTokens, startSpotifyConnect } from '../music/spotifyAuth';
+import { getValidAccessToken, isNativeMusicShell, listenSpotifyAuthResult, loadTokens, readClientId, startSpotifyConnect } from '../music/spotifyAuth';
 import { startWebPlayback, type SdkPlayer } from '../music/spotifySdk';
 import { createWizClient, resolveWizToken, type WizClient } from '../devices/wizClient';
 import { esc } from '../core/esc';
@@ -857,9 +859,11 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
       let refresh = false;
       let sid: unknown;
       let sense: PhoneSenseStatus | null = null;
+      let music: IphoneMusicState | null = null;
       try {
-        const o = JSON.parse(text) as { platform?: unknown; side?: unknown; deviceId?: unknown; native?: unknown; refresh?: unknown; sid?: unknown };
+        const o = JSON.parse(text) as { platform?: unknown; side?: unknown; deviceId?: unknown; native?: unknown; refresh?: unknown; sid?: unknown; music?: unknown };
         sid = o.sid;
+        music = coerceIphoneMusic(o.music);
         if (o.platform === 'android' || o.platform === 'ios') platform = o.platform;
         sense = coerceSenseStatus(o);
         if (o.side === 'left' || o.side === 'right') wantedSide = o.side;
@@ -885,6 +889,11 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         bodyLanguage('wakeup');
       }
       phoneSeenAt.set(platform, Date.now()); // a live announce: this phone answers right now
+      // The iPhone's own Spotify player: the laptop's speaker presses go there.
+      if (platform === 'ios' && music !== iphoneMusic) {
+        iphoneMusic = music;
+        if (music) { addIphoneSpeaker(); if (liveTablesReady) refreshLiveTables(); }
+      }
       const prevSense = phoneSense.get(platform);
       if (sense) phoneSense.set(platform, sense); else phoneSense.delete(platform);
       if (JSON.stringify(prevSense) !== JSON.stringify(sense ?? undefined)) {
@@ -1863,7 +1872,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   let webPlayer: SdkPlayer | null = null;
   // Where the speaker's music is really coming from (the connector keeps it).
   const musicWhere: MusicWhere = { spotify: false, target: '' };
-  const defaultConnector = opts.sim ? lampConnector : createSpotifyAwareConnector({
+  const spotifyWebConnector = opts.sim ? lampConnector : createSpotifyAwareConnector({
     inner: lampConnector,
     isConnected: () => !!loadTokens(),
     listDevices: () => spotifyApi.listDevices(spOpts()),
@@ -1881,6 +1890,40 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     nowPlaying: async () => { const pb = await spotifyApi.getPlayback(spOpts()); return pb?.title ? { title: pb.title, artist: pb.artist } : null; },
     speakerName: (id) => deviceRefs().find((d) => d.id === id)?.label ?? '',
     setVolume: (pct) => spotifyApi.setVolumePercent(pct, spOpts()),
+    say,
+    status: musicWhere,
+  });
+  // The iPhone is the music player (music/iphoneMusic.ts). In the iOS app the
+  // speaker's presses run on its own Spotify player (MendcraftSpotify); on
+  // the laptop they ride the relay to the paired iPhone while it reports that
+  // player, and keep the Web API otherwise.
+  const iosMusicHere = phoneShell && !opts.sim && isIosShell();
+  /** The paired iPhone's player, from its announce (null: none / no iPhone). */
+  let iphoneMusic: IphoneMusicState | null = null;
+  /** This iPhone's own player as last read (phone shell only). */
+  let nativeMusic: IphoneMusicState | null = null;
+  const musicRelay = createMusicRelayClient({
+    send: (p) => (hostSession ? hostSession.sendMusicPress(p) : Promise.resolve(false)),
+    newId: () => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+  });
+  const iphoneRoute = (): boolean => !phoneShell && !opts.sim && routeToIphone(iphoneMusic, iphonePaired(), !!loadTokens());
+  const musicToIphone = (): boolean => iosMusicHere || iphoneRoute();
+  /** iPhone: note what its player reports; a change re-announces it. */
+  function noteNativeMusic(r: { connected: boolean } | null): void {
+    const next: IphoneMusicState | null = r ? (r.connected ? 'ready' : 'off') : null;
+    if (next === nativeMusic) return;
+    nativeMusic = next;
+    for (const cb of senseSubs) cb();
+  }
+  function runNativeMusic(ask: MusicAsk): Promise<MusicResult> {
+    const plugin = getNativeSpotify();
+    return runMusicOnPlugin(plugin, ask, readClientId()).then((r) => { if (plugin) noteNativeMusic(r); return r; });
+  }
+  const execMusic = (ask: MusicAsk): Promise<MusicResult> => (iosMusicHere ? runNativeMusic(ask) : musicRelay.request(ask));
+  const defaultConnector = opts.sim ? lampConnector : createNativeMusicConnector({
+    inner: spotifyWebConnector,
+    route: musicToIphone,
+    exec: execMusic,
     say,
     status: musicWhere,
   });
@@ -1905,6 +1948,12 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   /** The speaker's real volume from Spotify into the store; false when
    *  Spotify did not say (nothing playing anywhere, no answer). */
   async function readSpeakerVolume(id: string): Promise<boolean> {
+    // The iPhone's player: its own reading (the iPhone's output volume).
+    if (musicToIphone() && isSpeakerDevice(id) && store.get(id)) {
+      const r = await execMusic({ op: 'state' });
+      if (r.ok && r.volume !== undefined) { store.patch(id, { volume: r.volume, playing: r.playing }); playingRead.add(id); return true; }
+      return false;
+    }
     if (!spotifyConnected() || !isSpeakerDevice(id) || !store.get(id)) return false;
     try {
       const pb = await spotifyApi.getPlayback(spOpts());
@@ -1912,6 +1961,28 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
       if (pb && typeof pb.volume === 'number') { store.patch(id, { volume: Math.round(pb.volume * 100) }); return true; }
     } catch { /* not read: the volume stays unknown */ }
     return false;
+  }
+  /** The speaker device the iPhone's player carries (added once it is known). */
+  function addIphoneSpeaker(): void {
+    if (opts.sim || opts.devices || opts.connector || store.get(SPOTIFY_SPEAKER_ID)) return;
+    store.add(SPOTIFY_SPEAKER_ID, { cls: 'music', on: false, brightness: 0, playing: false, trackTitle: '', source: 'spotify', playingOn: '', sim: false });
+    DEVICE_LABELS[SPOTIFY_SPEAKER_ID] ??= SPOTIFY_SPEAKER_LABEL;
+  }
+  if (iosMusicHere) {
+    // The iOS app's speaker is always here: a press without the player says so.
+    addIphoneSpeaker();
+    const plugin = getNativeSpotify();
+    if (plugin) {
+      void plugin.state().then((raw) => { const st = coerceNativeState(raw); if (st.available !== false) noteNativeMusic(st); }).catch(() => undefined);
+      // Spotify's own changes (a track ends, she pauses in Spotify) reach the tile.
+      try {
+        void Promise.resolve(plugin.addListener?.('playerState', (raw) => {
+          const st = coerceNativeState(raw);
+          noteNativeMusic(st);
+          if (store.get(SPOTIFY_SPEAKER_ID)) store.patch(SPOTIFY_SPEAKER_ID, musicPatch({ ok: true, ...st }));
+        })).catch(() => undefined);
+      } catch { /* an older build has no events */ }
+    }
   }
   if (!opts.sim && !opts.devices && !opts.connector && loadTokens() && !store.get(SPOTIFY_SPEAKER_ID)) {
     store.add(SPOTIFY_SPEAKER_ID, { cls: 'music', on: false, brightness: 0, playing: false, trackTitle: '', source: 'spotify', playingOn: '', sim: false });
@@ -2121,7 +2192,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     // from Spotify first, never step from a guess.
     const unread = volumeReadNeeded(surfaces[frameId], press, (id) => store.get(id));
     if (unread) { withVolumeRead([unread], () => devicePress(frameId, press)); return; }
-    applyPress(pressIntent(surfaces[frameId], press, deviceOrStand, { spotifyConnected }));
+    applyPress(pressIntent(surfaces[frameId], press, deviceOrStand, { spotifyConnected: () => spotifyConnected() || musicToIphone() }));
   }
   /** A resolved press (a tile control, or a bound visual action): the device
    *  lane, the gimbal path, or the refusal said and shown. */
@@ -4360,6 +4431,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   function forgetPhoneSense(): void {
     phoneSense.clear();
     phoneSeenAt.clear();
+    iphoneMusic = null;
     if (gimbalWired) pushGimbal();
   }
   /** The relay is kept while the pair-first flow still has phones (pairing
@@ -4482,6 +4554,9 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
           return;
         }
         if (cmd.kind === 'pointResult') { onIphonePointResult(cmd.text ?? ''); return; }
+        // The iPhone player's answer to a relayed speaker press (matched by id).
+        if (cmd.kind === 'musicReply') { musicRelay.handleReply(cmd.text ?? ''); return; }
+        if (cmd.kind === 'musicPress') return; // host → phone only (a phone's musicPress never runs here)
         if (cmd.kind === 'sensePoint' || cmd.kind === 'gimbalCue' || cmd.kind === 'gimbalMode') return; // host → phone only
         dispatchRelayCommand(cmd, {
           run: (text) => { askOrigins.note(text); return run(text); },
@@ -7640,6 +7715,17 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     /** Phone shell: the guest session's attention (from the host's pong). */
     setRelayAttention: (src: { get(): { who: string; at: number } | null; probe(): void } | null) => { relayAttention = src; },
     onPhoneSenseChange: (cb: () => void) => { senseSubs.add(cb); return () => { senseSubs.delete(cb); }; },
+    /** iPhone: its own Spotify player for the announce ({music}), or null. */
+    phoneMusicStatus: (): { music: IphoneMusicState } | null => (iosMusicHere && nativeMusic ? { music: nativeMusic } : null),
+    /** iPhone: the laptop relayed a speaker press ('musicPress'): run it on
+     *  this iPhone's player, show it on this tile too, answer with the result. */
+    musicPress: (press: MusicPress, reply: (text: string) => void | Promise<void>): Promise<MusicResult | null> => {
+      if (!iosMusicHere) return Promise.resolve(null);
+      return answerMusicPress(press, runNativeMusic, reply).then((r) => {
+        if (r.ok && store.get(SPOTIFY_SPEAKER_ID)) store.patch(SPOTIFY_SPEAKER_ID, musicPatch(r));
+        return r;
+      });
+    },
   };
 }
 export type CanvasHandle = ReturnType<typeof mountCanvas>;
