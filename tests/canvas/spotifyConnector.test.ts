@@ -342,3 +342,11 @@ describe('spotify api ledger hook', () => {
     expect(seen[0]).not.toContain('SECRET-TOKEN');
   });
 });
+
+describe('the laptop is never the player', () => {
+  it('pickSpotifyDevice skips Mendcraft\'s in-browser player', () => {
+    const devs = [{ id: 'm', name: 'Mendcraft', type: 'Computer', isActive: true, volume: 1 }, { id: 'p', name: 'iPhone', type: 'Smartphone', isActive: false, volume: 1 }];
+    expect(pickSpotifyDevice(devs as never, 'Speaker')?.name).toBe('iPhone');
+    expect(pickSpotifyDevice([devs[0]] as never, 'Speaker')).toBeNull();
+  });
+});

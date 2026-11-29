@@ -78,8 +78,7 @@ import { applyRealLamps, discoverRealLamps, fitLampTiles, isManagedLampId, manag
 import { answeringDevices, createDismissals, isHerChange, keepRoomDevices, keptRoomLine } from './roomRebuild';
 import { SPOTIFY_SPEAKER_ID, SPOTIFY_SPEAKER_LABEL, createSpotifyAwareConnector, isSpeakerDevice, playingLine, type MusicWhere } from './spotifyConnector';
 import * as spotifyApi from '../music/spotifyApi';
-import { getValidAccessToken, isNativeMusicShell, listenSpotifyAuthResult, loadTokens, readClientId, startSpotifyConnect } from '../music/spotifyAuth';
-import { startWebPlayback, type SdkPlayer } from '../music/spotifySdk';
+import { listenSpotifyAuthResult, loadTokens, readClientId, startSpotifyConnect } from '../music/spotifyAuth';
 import { createWizClient, resolveWizToken, type WizClient } from '../devices/wizClient';
 import { esc } from '../core/esc';
 import {
@@ -1869,7 +1868,6 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
       opts.onSpotifyCall?.(i);
     },
   });
-  let webPlayer: SdkPlayer | null = null;
   // Where the speaker's music is really coming from (the connector keeps it).
   const musicWhere: MusicWhere = { spotify: false, target: '' };
   const spotifyWebConnector = opts.sim ? lampConnector : createSpotifyAwareConnector({
@@ -1879,10 +1877,10 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     transferPlayback: (id, play) => spotifyApi.transferPlayback(id, spOpts(), play),
     searchAndPlay: (q, id) => spotifyApi.searchAndPlay(q, spOpts(), id),
     // Web Playback SDK doesn't run in iOS WKWebView: the phone shell never offers it.
-    browserDevice: phoneShell || isNativeMusicShell() ? undefined : async () => {
-      if (!webPlayer) webPlayer = await startWebPlayback({ getToken: () => getValidAccessToken() });
-      return webPlayer.deviceId;
-    },
+    // Never this browser: the music plays on the phone (out to its Bluetooth
+    // speaker), never on the laptop. With no phone listed, she is told how
+    // to make it show up (live 29 Nov: a press moved playback to "Mendcraft").
+    browserDevice: undefined,
     pause: () => spotifyApi.pause(spOpts()),
     resume: () => spotifyApi.play(spOpts()),
     next: async () => { await spotifyApi.next(spOpts()); const pb = await spotifyApi.getPlayback(spOpts()); return pb?.title ? { title: pb.title } : null; },

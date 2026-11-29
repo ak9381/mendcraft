@@ -127,7 +127,9 @@ const PHONE_NAME = /iphone|phone|android|pixel|galaxy/i;
  *     lists only "iPhone"),
  *  4. any other listed device.
  *  null = the list has nothing usable. Pure. */
-export function pickSpotifyDevice(devices: readonly SpotifyDevice[], speakerName = ''): SpotifyDevice | null {
+export function pickSpotifyDevice(all: readonly SpotifyDevice[], speakerName = ''): SpotifyDevice | null {
+  // Mendcraft's own in-browser player is never a target (it is the laptop).
+  const devices = all.filter((d) => !/^mendcraft\b/i.test(d.name));
   const words = speakerName.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !GENERIC.has(w));
   const named = devices.find((d) => words.some((w) => d.name.toLowerCase().includes(w)))
     ?? devices.find((d) => SPEAKER_BRANDS.test(d.name));
