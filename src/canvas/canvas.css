@@ -2177,3 +2177,41 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
 .mc-ask-choices { display: flex; flex-direction: column; gap: 10px; margin: 0 0 12px; }
 .mc-ask-choices[hidden] { display: none; }
 .mc-ask-choices .mc-btn { min-height: 54px; font-size: 18px; }
+
+/* ---- the judges tour (?tour=1, tour.ts) ----
+   Outside the canvas root (on body), so its colours are its own. Bottom
+   right: clear of the review's buttons, the engine bar and the chips. */
+.mc-tour {
+  position: fixed; right: 16px; bottom: 16px; z-index: 10050;
+  width: min(330px, calc(100vw - 32px)); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
+  border-radius: 14px; border: 1px solid rgb(0 0 0 / 0.12);
+  background: rgb(255 255 255 / 0.96); color: #1F1A14;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.mc-tour-badge {
+  align-self: flex-start; padding: 3px 10px; border-radius: 999px;
+  background: #FFF1DC; color: #7A4A12; border: 1px solid #E8C48F;
+  font-size: 12px; font-weight: 600;
+}
+.mc-tour-caption { margin: 0; min-height: 2.8em; font-size: 15px; text-wrap: pretty; }
+.mc-tour.is-ended .mc-tour-caption,
+.mc-tour.is-ended .mc-tour-pause,
+.mc-tour.is-ended .mc-tour-next,
+.mc-tour.is-ended .mc-tour-controls .mc-tour-live { display: none; }
+.mc-tour-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.mc-tour .mc-btn {
+  min-height: 36px; padding: 0 12px; font-size: 14px; font-weight: 600; border-radius: 10px;
+  color: #1F1A14; background: #FFFFFF; border: 1px solid #D9D2C7;
+  text-decoration: none; display: inline-flex; align-items: center; cursor: pointer;
+}
+.mc-tour .mc-btn.primary { background: #9A5F1C; border-color: #9A5F1C; color: #FFFFFF; }
+.mc-tour .mc-btn:disabled { opacity: 0.5; cursor: default; }
+.mc-tour .mc-btn:focus-visible { outline: 2px solid #9A5F1C; outline-offset: 2px; }
+.mc-tour-controls .mc-tour-live { margin-left: auto; }
+.mc-tour.is-paused .mc-tour-caption::after { content: " (paused)"; color: #7A4A12; }
+.mc-tour-end { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.mc-tour-end-line { margin: 0; font-size: 20px; font-weight: 650; }
+.mc-tour-end .mc-tour-live { min-height: 44px; padding: 0 18px; font-size: 16px; }
+.mc-tour-typing { box-shadow: 0 0 0 3px rgb(232 163 60 / 0.45); }

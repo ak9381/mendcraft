@@ -2,8 +2,9 @@
 // recorded from a real model run (or, as a labelled stop-gap, hand-written).
 // It holds NO replies itself — they come from tests/fixtures/, which
 // the e2e script hands the page as window.__mcFixtures before it loads, or a
-// unit test passes inline. canvasMain wires it only in DEV / VITE_E2E builds
-// with ?sim=1, and every turn it answers says "Replay · recorded reply" when
+// unit test passes inline. canvasMain wires it in DEV / VITE_E2E builds with
+// ?sim=1, and for the judges tour (?tour=1, tour.ts: the few replies it needs,
+// bundled in their own chunk), and every turn it answers says "Replay · recorded reply" when
 // the reply was captured from a live run, or "Replay · written example" when
 // it was hand-written (or nothing says it was recorded).
 // A turn kind with no recorded reply fails loudly — nothing is made up.

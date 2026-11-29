@@ -31,13 +31,14 @@ import { createReplayEngines, fixtureDevices, recordingEngines, type RecordedMet
 import { remoteSettings } from '../firebase/remoteConfig';
 import { redactForCloud } from '../ai/redact';
 import { joinCanvasDoc, LAYOUT_KEY, tooManyBoardsLine, unjoinedIds } from './canvasPersistence';
-import { loadArtifacts, openArtifactStore, overCapLine, STORE_FALLBACK_LINE, STORE_READ_FAILED_LINE } from '../artifacts/store';
+import { createMemoryArtifactStore, loadArtifacts, openArtifactStore, overCapLine, STORE_FALLBACK_LINE, STORE_READ_FAILED_LINE } from '../artifacts/store';
 import { frameIdOfArtifactId, type Artifact, type ArtifactBy } from '../artifacts/artifact';
 import type { CanvasDoc } from './frames';
 import { clearStoreForFresh, createOneWriter, createSaveFailNotice, loadLayout, loadLine, openFresh, reservedIds, revertFailedSave, saveCanvasDoc, STORE_SAVE_OFF_LINE, type SaveFailure } from './canvasStore';
 import { coerceSnapshot } from '../relay/controlSnapshot';
 import { wizTokenFreeUrl } from '../devices/wizClient';
 import { registerServiceWorker } from '../offline/registerSw';
+import { canvasBootFlags } from './bootFlags';
 
 // Offline reloads (Wi-Fi off → reload) open from the service worker's copy.
 registerServiceWorker();
@@ -51,15 +52,16 @@ const testBuild = import.meta.env.DEV || import.meta.env.VITE_E2E === '1';
  *  sees a SIM run: the devices and phones are the SIM fixtures the replay
  *  uses, so nothing real can reach a prompt or a reply. Never on in a
  *  production build. */
-const recordOn = testBuild && params.get('record') === '1' && params.get('sim') === '1';
-/** Replay engines answer from recorded replies only in a test build with ?sim=1. */
-const replayOn = testBuild && params.get('sim') === '1' && !recordOn;
-/** ?sim=1 means no live model — except while recording. Test builds only:
- *  in production ?sim is an ordinary address (final review I12). */
-const noLiveModel = testBuild && params.has('sim') && !recordOn;
-/** A SIM run: simulated devices and phones, no WiZ discovery, no Spotify, no
- *  real relay (canvasApp's `sim`). Recording always is one. */
-const simRun = testBuild && (params.has('sim') || recordOn);
+/** Replay engines answer from recorded replies in a test build with ?sim=1,
+ *  or anywhere with ?tour=1 (the judges tour, from replies bundled for it).
+ *  ?sim=1 means no live model — except while recording. Test builds only:
+ *  in production ?sim is an ordinary address (final review I12). A SIM run:
+ *  simulated devices and phones, no WiZ discovery, no Spotify, no real relay
+ *  (canvasApp's `sim`). Recording always is one; the tour always is one. */
+const { tour: tourOn, recordOn, replayOn, noLiveModel, simRun } = canvasBootFlags(location.search, testBuild);
+/** The tour's script and prepared replies: a separate chunk, loaded only for ?tour=1. */
+const tourMod = tourOn ? await import('./tour') : null;
+const tourReplies = tourMod ? await tourMod.loadTourReplies() : null;
 type Recorded = RecordedMeta & { recordedAt: string; source: 'recorded'; reply: string };
 type McWindow = Window & { __mcCanvas?: unknown; __mcArtifacts?: unknown; __mcFixtures?: { replies?: Record<string, string>; recorded?: string[]; liveShape?: string[]; devices?: unknown }; __mcRecorded?: Record<string, Recorded>; __mcRecording?: { inFlight: number; skipped: string[] } };
 const mcWindow = window as McWindow;
@@ -70,13 +72,14 @@ const mcWindow = window as McWindow;
 // `fresh` leaves the address bar so a later reload of this tab (a redeploy,
 // F5) opens what she built here instead of wiping it again. A failed copy
 // means this open is NOT fresh (nothing is reset).
-const layoutStorage = (() => { try { return localStorage; } catch { return null; } })();
+// The tour keeps nothing: no stored layout or boards are read or written.
+const layoutStorage = tourOn ? null : (() => { try { return localStorage; } catch { return null; } })();
 const freshOpen = openFresh(layoutStorage, location.href);
 if (freshOpen.url) { try { history.replaceState(history.state, '', freshOpen.url); } catch { /* keep the address */ } }
 // ?wizToken= is stored, then leaves the address bar (it would show on camera).
 const tokenFree = wizTokenFreeUrl(location.href, layoutStorage);
 if (tokenFree) { try { history.replaceState(history.state, '', tokenFree); } catch { /* keep the address */ } }
-const { store: artifactStore, persistent } = await openArtifactStore();
+const { store: artifactStore, persistent } = tourOn ? { store: createMemoryArtifactStore(), persistent: true } : await openArtifactStore();
 // A test build's ?fresh also empties the store — after copying it aside.
 if (freshOpen.fresh && testBuild && !(await clearStoreForFresh(artifactStore, layoutStorage))) console.warn('[mendcraft] ?fresh: stored boards could not be copied aside, so they were kept.');
 const loaded = await loadArtifacts(artifactStore);
@@ -125,8 +128,9 @@ const languageModel = (globalThis as Record<string, unknown>).LanguageModel as P
 if (params.get('nanoTrace') === '1' && languageModel) installNanoTrace(languageModel);
 const capacitor = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor ?? null;
 const isPhone = !!capacitor?.isNativePlatform?.();
-const phoneShell = isPhoneCanvasShell({ capacitor, viewportWidth: window.innerWidth });
-const cloud: CloudStream | undefined = isEnabled()
+// The tour is the laptop canvas, whatever the screen.
+const phoneShell = !tourOn && isPhoneCanvasShell({ capacitor, viewportWidth: window.innerWidth });
+const cloud: CloudStream | undefined = !noLiveModel && isEnabled()
   ? async (prompt, onText, o) => {
       // A failure throws with its plain reason (App Check 403, offline, …).
       const text = await streamCanvasPlanOrThrow(prompt, onText, o?.shape, { onSend: o?.onSend, onRetract: o?.onRetract });
@@ -235,9 +239,12 @@ const engines = recordOn
       onSkip: (line) => { (mcWindow.__mcRecording ??= { inFlight: 0, skipped: [] }).skipped.push(line); console.warn(`[mendcraft] record: ${line}`); },
       onFlight: (n) => { (mcWindow.__mcRecording ??= { inFlight: 0, skipped: [] }).inFlight = n; },
     })
-  : replayOn ? createReplayEngines(mcWindow.__mcFixtures?.replies ?? {}, { recorded: mcWindow.__mcFixtures?.recorded, liveShape: mcWindow.__mcFixtures?.liveShape }) : liveEngines;
-// Test build + ?sim=1 only: the devices a run registers (simulated, labelled SIM).
-const simDevices = replayOn || recordOn ? fixtureDevices(mcWindow.__mcFixtures?.devices) : null;
+  : tourMod && tourReplies
+    // The tour: a readable think time per lane (the replies are unchanged).
+    ? tourMod.pacedEngines(createReplayEngines(tourReplies.replies, { recorded: tourReplies.recorded, liveShape: tourReplies.liveShape }), { nano: 1600, gemini: 2600 })
+    : replayOn ? createReplayEngines(mcWindow.__mcFixtures?.replies ?? {}, { recorded: mcWindow.__mcFixtures?.recorded, liveShape: mcWindow.__mcFixtures?.liveShape }) : liveEngines;
+// Test build + ?sim=1, or the tour: the devices a run registers (simulated, labelled SIM).
+const simDevices = tourMod ? fixtureDevices(tourMod.TOUR_DEVICES) : replayOn || recordOn ? fixtureDevices(mcWindow.__mcFixtures?.devices) : null;
 
 // Phone shell: forward this phone's AI terminal activity to the paired
 // laptop's AI monitor (compact, redacted, ≤5/s; dropped with no session).
@@ -346,7 +353,7 @@ const oneWriter = createOneWriter({
 function keepOne(a: Artifact): void { oneWriter.keep(a); }
 
 handle = mountCanvas(root, {
-  voice, engines, fresh: freshOpen.fresh, sim: simRun,
+  voice, engines, fresh: freshOpen.fresh || tourOn, sim: simRun, ...(tourOn ? { tour: true } : {}),
   ...(simDevices && Object.keys(simDevices.devices).length ? { devices: simDevices.devices, deviceLabels: simDevices.labels } : {}),
   ...(simDevices?.stand ? { simStand: true } : {}),
   gimbalKeepAlive: params.get('gimbalKeepAlive') === '1',
@@ -381,7 +388,8 @@ handle = mountCanvas(root, {
   phoneCamera,
   phoneSensing: phoneSensingAllowed(phoneShell, phonePlatform),
   sendPointResult: (text) => { void guestSession?.sendCommand({ kind: 'pointResult', text }).catch(() => undefined); },
-  autoHands: phoneShell ? false : autoHandsFromSearch(location.search),
+  // The tour opens no camera (hands off; no permission prompt on load).
+  autoHands: phoneShell || tourOn ? false : autoHandsFromSearch(location.search),
   phoneShell,
   phoneAiFeed,
   routeBadge: phoneShell
@@ -526,6 +534,18 @@ afterFirstPaint(() => {
   }
 });
 if (testBuild) mcWindow.__mcCanvas = handle;
+
+// The judges tour plays itself once the canvas is up.
+if (tourMod && tourReplies && handle) {
+  const h = handle;
+  const player = tourMod.createTourPlayer({
+    root,
+    badge: tourMod.tourBadgeText(tourReplies),
+    paired: () => !!h.edgeLayout().right || !!h.edgeLayout().left,
+    onError: (step, err) => console.warn(`[mendcraft] tour step ${step + 1}: ${err instanceof Error ? err.message : String(err)}`),
+  });
+  afterFirstPaint(() => { setTimeout(() => { void player.start(); }, 1200); });
+}
 
 // Warm App Check + cloud models in the background so the first keep isn't a
 // cold start — but never under ?sim=1, which has no live model by design

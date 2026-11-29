@@ -15,6 +15,7 @@
 import { isControlRoute, isJudgesRoute, isLandingRoute, isPhoneRoute, isRemoteRoute, isSpotifyRoute } from './relay/protocol';
 import { loadFlags } from './core/flags';
 import { registerServiceWorker } from './offline/registerSw';
+import { JUDGES_TOUR_URL } from './canvas/bootFlags';
 
 const flags = loadFlags();
 
@@ -70,8 +71,9 @@ if (wantsCanvas(window.location.pathname, window.location.search, isNativeShell)
     const { mountJudgesPage } = await import('./judges/judgesPage');
     await mountJudgesPage(document.querySelector<HTMLDivElement>('#app')!);
   } else {
-    // The judges link now opens the seeded canvas tour instead of the old page.
-    window.location.replace('/canvas.html?sim=1');
+    // The judges link opens the self-playing tour: the real canvas on
+    // prepared replies and simulated devices, labelled so throughout.
+    window.location.replace(JUDGES_TOUR_URL);
   }
 } else if (isLandingRoute(window.location.pathname, window.location.search) && flags.has('landing')) {
   // The old landing tells the earlier story; the front door is the canvas now.

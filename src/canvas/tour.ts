@@ -1,0 +1,396 @@
+// The judges tour (/judges → /canvas.html?tour=1): the real canvas, driven
+// step by step through the same paths she uses — words typed into the input
+// and sent, the review's Approve button, the tiles' own buttons. Every model
+// turn is answered by the replay engines from prepared replies bundled for
+// the tour (tests/fixtures/replies/, model outputs only); the lamp, speaker,
+// gimbal and phones are simulated. No live model, no relay, no camera.
+// A badge says so the whole time, and "Try it live" opens the real canvas.
+import type { EngineId, SurfaceEngine } from './aiTurn';
+import type { TurnKind } from './replayEngine';
+import { LIVE_CANVAS_URL } from './bootFlags';
+
+/** The simulated devices of the tour: the journey's SIM fixtures
+ *  (scripts/journey.lib.mjs JOURNEY_DEVICES; a test keeps them equal), so
+ *  every prepared reply names a device that is here. */
+export const TOUR_DEVICES = [
+  { id: 'wiz-lamp-1', cls: 'lamp', label: 'Lamp' },
+  { id: 'speaker-sim', cls: 'music', label: 'Speaker', volume: 50 },
+  { id: 'gimbal', cls: 'gimbal', label: 'Gimbal' },
+] as const;
+
+/** The replies the tour's turns take, by fixture key (nothing else ships). */
+const TOUR_REPLY_FILES = import.meta.glob<{ reply?: unknown; source?: unknown; shape?: unknown }>([
+  '../../tests/fixtures/replies/nano.board.json',
+  '../../tests/fixtures/replies/gemini.boardBetter.json',
+  '../../tests/fixtures/replies/nano.steps.json',
+  '../../tests/fixtures/replies/gemini.plan.json',
+  '../../tests/fixtures/replies/nano.planEdit.json',
+  '../../tests/fixtures/replies/gemini.pack.kn.json',
+], { import: 'default' });
+
+export interface TourReplies { replies: Record<string, string>; recorded: string[]; liveShape: string[] }
+
+/** The bundled replies, loaded (a separate chunk) only when the tour runs. */
+export async function loadTourReplies(): Promise<TourReplies> {
+  const out: TourReplies = { replies: {}, recorded: [], liveShape: [] };
+  for (const [path, load] of Object.entries(TOUR_REPLY_FILES)) {
+    const key = path.split('/').pop()!.replace(/\.json$/, '');
+    const f = await load();
+    if (typeof f?.reply !== 'string') continue;
+    out.replies[key] = f.reply;
+    if (f.source === 'recorded') out.recorded.push(key);
+    if (f.source === 'recorded' || f.shape === 'live') out.liveShape.push(key);
+  }
+  return out;
+}
+
+/** The badge line: "recorded" only when every reply was captured from a live
+ *  run; prepared (hand-written) replies are never passed off as recordings. */
+export function tourBadgeText(r: Pick<TourReplies, 'replies' | 'recorded'>): string {
+  const keys = Object.keys(r.replies);
+  const allRecorded = keys.length > 0 && keys.every((k) => r.recorded.includes(k));
+  return `Demo · ${allRecorded ? 'recorded' : 'prepared'} AI answers · simulated devices`;
+}
+
+type EngineFactory = (kind: TurnKind, sub?: string) => SurfaceEngine | undefined;
+
+/** Replay engines with a readable think time: a replay answers at once, so
+ *  the lanes would only flash. The reply itself is unchanged. */
+export function pacedEngines(
+  engines: Partial<Record<EngineId, EngineFactory>>,
+  ms: Partial<Record<EngineId, number>>,
+  sleep: (ms: number) => Promise<void> = (t) => new Promise((r) => setTimeout(r, t)),
+): Partial<Record<EngineId, EngineFactory>> {
+  const out: Partial<Record<EngineId, EngineFactory>> = {};
+  for (const id of ['nano', 'gemini'] as const) {
+    const make = engines[id];
+    if (!make) continue;
+    out[id] = (kind, sub) => {
+      const e = make(kind, sub);
+      if (!e) return e;
+      // The getters (routeLine, liveShape) stay live: wrap, don't spread.
+      return new Proxy(e, {
+        get(t, p, r) {
+          if (p === 'stream') return async (...a: Parameters<SurfaceEngine['stream']>) => { await sleep(ms[id] ?? 0); return t.stream(...a); };
+          return Reflect.get(t, p, r);
+        },
+      });
+    };
+  }
+  return out;
+}
+
+// ---- the script ----
+
+/** What a step can do: the same inputs she has. */
+export interface TourCtx {
+  /** Type `text` into the command input, then send it (the form's submit). */
+  type(text: string): Promise<void>;
+  /** Wait until the review window is open. */
+  review(): Promise<void>;
+  /** Point at Approve, then press it. */
+  approve(): Promise<void>;
+  /** Press a tile's button (by its text or aria-label). */
+  press(tileKey: string, label: string): Promise<void>;
+  /** Hold for `ms` (Pause holds longer; Next cuts it short). */
+  hold(ms: number): Promise<void>;
+  /** Wait until `cond` is true (at most `ms`). */
+  until(cond: () => boolean, ms?: number): Promise<boolean>;
+  /** The SIM phones have joined. */
+  paired(): boolean;
+  root: HTMLElement;
+}
+
+export interface TourStep { caption: string; run(c: TourCtx): Promise<void> }
+
+const LAMP = 'lamp-wiz-lamp-1';
+const SPEAKER = 'music-speaker-sim';
+const GIMBAL = 'gimbal-tile';
+const tileOn = (root: HTMLElement, key: string): boolean => !!root.querySelector(`[data-mc-tile="${key}"]`);
+
+export const TOUR_STEPS: readonly TourStep[] = [
+  { caption: 'Two simulated phones join the laptop (one has a gimbal stand).', async run(c) {
+    await c.type('connect devices');
+    await c.until(() => c.paired(), 15000);
+    await c.hold(2500);
+  } },
+  { caption: 'Ask for a dashboard. Nano drafts it on this device (0 B sent), then Gemini refines it.', async run(c) {
+    await c.type('Build me a dashboard to control all my devices');
+    await c.review();
+  } },
+  { caption: 'Nothing changes until you approve. The review shows the plan and a receipt of what left the device.', async run(c) {
+    await c.hold(3500);
+    await c.approve();
+    await c.until(() => tileOn(c.root, GIMBAL), 8000);
+    await c.hold(2500);
+  } },
+  { caption: 'The lamp tile: Power, then Full brightness (simulated lamp).', async run(c) {
+    await c.press(LAMP, 'Power');
+    await c.hold(1800);
+    await c.press(LAMP, 'Full');
+    await c.hold(2200);
+  } },
+  { caption: 'The speaker tile: Next track (simulated speaker).', async run(c) {
+    await c.press(SPEAKER, 'Next');
+    await c.hold(2800);
+  } },
+  { caption: 'The gimbal tile: Follow me (asks the simulated iPhone on its stand).', async run(c) {
+    await c.press(GIMBAL, 'Follow me');
+    await c.hold(2800);
+  } },
+  { caption: '“Draw the floor plan” — Gemini drafts checked geometry; you review it.', async run(c) {
+    await c.type('Draw the floor plan');
+    await c.review();
+    await c.hold(3000);
+    await c.approve();
+    await c.until(() => !!c.root.querySelector('mc-plan-board svg, .mc-plan-board svg'), 6000);
+    await c.hold(2500);
+  } },
+  { caption: '“Add a study next to bedroom 2” — one edit, decided on device.', async run(c) {
+    await c.type('Add a study next to bedroom 2');
+    await c.review();
+    await c.hold(3000);
+    await c.approve();
+    await c.hold(2500);
+  } },
+  { caption: '“Make it 3D” — the same plan, extruded.', async run(c) {
+    await c.type('Make it 3D');
+    await c.hold(3500);
+  } },
+  { caption: '“Add Kannada” — Gemini writes a language pack; it is checked, then you approve it.', async run(c) {
+    await c.type('Add Kannada');
+    await c.review();
+    await c.hold(3000);
+    await c.approve();
+    await c.until(() => document.documentElement.lang === 'kn', 5000);
+    await c.hold(3500);
+  } },
+  { caption: 'And back to English.', async run(c) {
+    await c.type('switch to English');
+    await c.until(() => document.documentElement.lang !== 'kn', 5000);
+    await c.hold(2500);
+  } },
+];
+
+export const TOUR_END_LINE = 'That’s Mendcraft — try it live';
+
+// ---- the player ----
+
+export interface TourPlayerOptions {
+  root: HTMLElement;
+  steps?: readonly TourStep[];
+  badge: string;
+  /** The SIM phones have joined (the canvas's edge layout has a phone). */
+  paired: () => boolean;
+  /** Restart (default: reload this page — the tour keeps nothing). */
+  restart?: () => void;
+  /** Typing speed, ms per character. */
+  typeMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  /** Called once the last step finished. */
+  onEnd?: () => void;
+  /** A step failed (its error); the tour moves on. */
+  onError?: (step: number, err: unknown) => void;
+}
+
+export interface TourPlayer {
+  start(): Promise<void>;
+  pause(): void;
+  play(): void;
+  next(): void;
+  isPaused(): boolean;
+  step(): number;
+  ended(): boolean;
+  el: HTMLElement;
+  destroy(): void;
+}
+
+export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
+  const steps = o.steps ?? TOUR_STEPS;
+  const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const typeMs = o.typeMs ?? 45;
+  const doc = o.root.ownerDocument;
+  let paused = false;
+  /** Next was pressed: the rest of this step runs without its holds. */
+  let rush = false;
+  let index = -1;
+  let done = false;
+  let gone = false;
+
+  const el = doc.createElement('div');
+  el.className = 'mc-tour';
+  el.setAttribute('role', 'region');
+  el.setAttribute('aria-label', 'Judges tour');
+  el.innerHTML = `
+    <div class="mc-tour-badge" title="This tour replays prepared model answers and simulated devices. Nothing is sent to a model and no real device moves."></div>
+    <p class="mc-tour-caption" aria-live="polite"></p>
+    <div class="mc-tour-controls">
+      <button type="button" class="mc-btn mc-tour-pause">Pause</button>
+      <button type="button" class="mc-btn mc-tour-next">Next step</button>
+      <button type="button" class="mc-btn mc-tour-restart">Restart</button>
+      <a class="mc-btn primary mc-tour-live" href="${LIVE_CANVAS_URL}">Try it live</a>
+    </div>`;
+  el.querySelector('.mc-tour-badge')!.textContent = o.badge;
+  const caption = el.querySelector<HTMLElement>('.mc-tour-caption')!;
+  const pauseBtn = el.querySelector<HTMLButtonElement>('.mc-tour-pause')!;
+  const nextBtn = el.querySelector<HTMLButtonElement>('.mc-tour-next')!;
+  doc.body.append(el);
+
+  function render(): void {
+    pauseBtn.textContent = paused ? 'Play' : 'Pause';
+    pauseBtn.setAttribute('aria-pressed', String(paused));
+    nextBtn.disabled = done;
+    el.classList.toggle('is-paused', paused);
+  }
+  const setPaused = (p: boolean): void => { if (paused !== p) { paused = p; render(); } };
+  pauseBtn.addEventListener('click', () => setPaused(!paused));
+  nextBtn.addEventListener('click', () => { rush = true; setPaused(false); });
+  el.querySelector('.mc-tour-restart')!.addEventListener('click', () => (o.restart ?? (() => location.reload()))());
+  // Her own press or key on the canvas pauses the tour. The tour itself
+  // never sends either (it clicks and fills the input), so they are hers.
+  const userInput = (e: Event): void => {
+    if (done) return;
+    if (el.contains(e.target as Node)) return;
+    setPaused(true);
+  };
+  o.root.addEventListener('pointerdown', userInput, true);
+  o.root.addEventListener('keydown', userInput, true);
+  render();
+
+  async function hold(ms: number): Promise<void> {
+    let waited = 0;
+    while (!gone) {
+      if (paused) { await sleep(80); continue; }
+      if (rush || waited >= ms) return;
+      const t = Math.min(80, ms - waited);
+      await sleep(t);
+      waited += t;
+    }
+  }
+  async function until(cond: () => boolean, ms = 10000): Promise<boolean> {
+    let waited = 0;
+    while (!gone) {
+      try { if (cond()) return true; } catch { /* not there yet */ }
+      if (waited >= ms) return false;
+      await sleep(80);
+      if (!paused) waited += 80;
+    }
+    return false;
+  }
+  /** Ring a button for a moment before the tour presses it. Inline styles:
+   *  tile buttons sit in shadow roots the page's CSS does not reach. */
+  async function point(b: HTMLElement, ms: number): Promise<void> {
+    const was = { outline: b.style.outline, offset: b.style.outlineOffset, shadow: b.style.boxShadow };
+    b.classList.add('mc-tour-point');
+    b.style.outline = '3px solid #E8A33C';
+    b.style.outlineOffset = '3px';
+    b.style.boxShadow = '0 0 0 8px rgb(232 163 60 / 0.25)';
+    await hold(ms);
+    b.classList.remove('mc-tour-point');
+    b.style.outline = was.outline;
+    b.style.outlineOffset = was.offset;
+    b.style.boxShadow = was.shadow;
+  }
+  /** A tile below the fold (a tall dashboard): move the canvas the way her
+   *  wheel would, so the press happens where she can see it. */
+  async function bringIntoView(b: HTMLElement, tile: HTMLElement | null): Promise<void> {
+    const win = doc.defaultView;
+    if (!win || typeof b.getBoundingClientRect !== 'function') return;
+    const r = b.getBoundingClientRect();
+    const vh = win.innerHeight;
+    if (!r.height || (r.top >= 90 && r.bottom <= vh - 200)) return;
+    const dy = Math.round(r.top + r.height / 2 - vh * 0.4);
+    const Wheel = (win as unknown as { WheelEvent?: typeof WheelEvent }).WheelEvent;
+    if (!Wheel) return;
+    // On the tile itself: its buttons sit in a shadow root.
+    tile?.dispatchEvent(new Wheel('wheel', { deltaY: dy, deltaMode: 0, bubbles: true, cancelable: true, composed: true }));
+    await hold(700);
+  }
+  const reviewOpen = (): HTMLButtonElement | null => {
+    const d = o.root.querySelector<HTMLElement>('.mc-review-dialog');
+    return d && !d.hidden ? d.querySelector<HTMLButtonElement>('.mc-review-approve') : null;
+  };
+  const ctx: TourCtx = {
+    root: o.root,
+    paired: () => { try { return o.paired(); } catch { return false; } },
+    hold,
+    until,
+    async type(text) {
+      const input = o.root.querySelector<HTMLInputElement>('#mc-say-in');
+      const form = o.root.querySelector<HTMLFormElement>('.mc-say');
+      if (!input || !form) throw new Error('no command input');
+      input.value = '';
+      input.classList.add('mc-tour-typing');
+      for (const ch of text) {
+        input.value += ch;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        if (!rush) await hold(typeMs);
+      }
+      await hold(500);
+      input.classList.remove('mc-tour-typing');
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    },
+    async review() {
+      if (!(await until(() => !!reviewOpen(), 20000))) throw new Error('the review did not open');
+    },
+    async approve() {
+      const b = await until(() => !!reviewOpen(), 20000) ? reviewOpen() : null;
+      if (!b) throw new Error('no review to approve');
+      await point(b, 1400);
+      b.click();
+    },
+    async press(tileKey, label) {
+      const find = (): HTMLButtonElement | undefined => {
+        const t = o.root.querySelector<HTMLElement>(`[data-mc-tile="${tileKey}"]`);
+        return [...(t?.shadowRoot?.querySelectorAll<HTMLButtonElement>('button') ?? t?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+          .find((x) => x.textContent?.trim() === label || x.getAttribute('aria-label') === label);
+      };
+      if (!(await until(() => !!find(), 6000))) throw new Error(`no ${label} on ${tileKey}`);
+      const b = find()!;
+      await bringIntoView(b, o.root.querySelector<HTMLElement>(`[data-mc-tile="${tileKey}"]`));
+      await point(b, 900);
+      b.click();
+    },
+  };
+
+  function end(): void {
+    done = true;
+    caption.textContent = '';
+    const card = doc.createElement('div');
+    card.className = 'mc-tour-end';
+    card.setAttribute('role', 'status');
+    card.innerHTML = `<p class="mc-tour-end-line"></p><a class="mc-btn primary mc-tour-live" href="${LIVE_CANVAS_URL}">Try it live</a>`;
+    card.querySelector('.mc-tour-end-line')!.textContent = TOUR_END_LINE;
+    el.prepend(card);
+    el.classList.add('is-ended');
+    render();
+    o.onEnd?.();
+  }
+
+  return {
+    el,
+    async start() {
+      for (let i = 0; i < steps.length && !gone; i++) {
+        index = i;
+        rush = false;
+        caption.textContent = `Step ${i + 1} of ${steps.length} · ${steps[i]!.caption}`;
+        try { await steps[i]!.run(ctx); } catch (err) { o.onError?.(i, err); }
+        // A paused tour stays on this step until Play (or Next).
+        while (paused && !rush && !gone) await sleep(80);
+      }
+      if (!gone) end();
+    },
+    pause: () => setPaused(true),
+    play: () => setPaused(false),
+    next: () => { rush = true; setPaused(false); },
+    isPaused: () => paused,
+    step: () => index,
+    ended: () => done,
+    destroy() {
+      gone = true;
+      o.root.removeEventListener('pointerdown', userInput, true);
+      o.root.removeEventListener('keydown', userInput, true);
+      el.remove();
+    },
+  };
+}

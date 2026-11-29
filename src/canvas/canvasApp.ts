@@ -266,6 +266,9 @@ export interface CanvasOptions {
   /** Test build + ?sim=1 only (a fixture device of class 'gimbal'): the SIM
    *  iPhone reports a docked stand while it is paired. */
   simStand?: boolean;
+  /** The judges tour (?tour=1, production too): with `sim`, the SIM phones
+   *  join on their script as in a test build (no relay anywhere). */
+  tour?: boolean;
   /** Initial routing badge, e.g. 'Apple · on device'. */
   routeBadge?: string;
   /** Spotify Web API calls (job 'spotify') for the outbound ledger; never carries a token. */
@@ -746,7 +749,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   const BOARD_NO_MAKER_SEND_LINE = "Couldn't send the board — it doesn't say who made it. Nothing was sent.";
   /** SIM phones (scripted joins, labelled SIM): a dev or e2e build with ?sim=1
    *  only. Everywhere else pairing is the real chime and relay, or says why not. */
-  const simPhones = !!opts.sim && (import.meta.env.DEV || import.meta.env.VITE_E2E === '1');
+  const simPhones = !!opts.sim && (import.meta.env.DEV || import.meta.env.VITE_E2E === '1' || !!opts.tour);
 
   /** The board being lit for a send right now (boardGlow.ts). */
   let sendingFrame: string | null = null;
