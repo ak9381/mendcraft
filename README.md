@@ -11,10 +11,6 @@ and Gemini in the cloud.*
 
 **Judges: start at https://mendcraft.web.app/judges** (no setup, no camera).
 
-**Say it or show it with your hand. Gemini Nano drafts on your laptop, Gemini
-finishes in the cloud through Firebase AI Logic, and nothing changes until you
-say yes.**
-
 I built Mendcraft with my mom in mind. She has arthritis, so small buttons and
 touch screens are hard for her. She designs interiors, and her first language
 is Kannada. Mendcraft is one canvas in Chrome. You ask for what you need by
