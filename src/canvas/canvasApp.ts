@@ -1438,7 +1438,9 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     stop: (): void => { void wizClient?.sayStop?.(); },
   };
   const speaker = createSpeaker({ storage: voiceStore, onStuck: (stuck) => readAloudLines.setStuck(stuck), backup: backupVoice, onBackup: (on) => readAloudLines.setBackup(on) });
-  let readAloud = loadReadAloud(voiceStore);
+  // The judges tour plays silently: Chrome won't speak before a first click, and a
+  // "voice is stuck" chip on a self-playing demo reads as an error.
+  let readAloud = opts.tour ? false : loadReadAloud(voiceStore);
   // Only lines a caller opts in are spoken (ai/readAloud.ts): AI replies,
   // a review's title, a command's result or refusal, a pairing outcome.
   // Hints, HUDs and "Listening…" are written, never read.

@@ -188,6 +188,8 @@ describe('the whole tour on the real canvas', () => {
       devices: sim.devices, deviceLabels: sim.labels, artifactBy: () => 'replay',
       artifactInfo: (id) => (h.snapshot().surfaces[id] ? { by: 'replay', at: Date.UTC(2026, 10, 29) } : undefined),
     });
+    // Silent tour: read-aloud is off, so no "voice is stuck" chip on a self-playing demo.
+    expect([...root.querySelectorAll('button')].some((b) => /Read aloud: Off/.test(b.textContent ?? ''))).toBe(true);
     const errors: string[] = [];
     const reached: number[] = [];
     const p = createTourPlayer({
