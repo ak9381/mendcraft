@@ -98,6 +98,8 @@ export interface ViewportHandle {
   /** Zoom-to-fit the current content into the viewport (after generate / load /
    *  window resize). Optional — modes without a fittable 2D view omit it. */
   fit?(): void;
+  /** Every room in view, even while hand edit holds a larger zoom. */
+  fitWhole?(): void;
   /** Screen → object id under the given client (CSS px) coordinates. */
   pick(clientX: number, clientY: number): string | null;
   /** Magnet-aim: snap a pointer onto the nearest object within `radiusPx`. */

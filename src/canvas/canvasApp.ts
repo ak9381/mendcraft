@@ -3733,7 +3733,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   }
 
   // ---- voice / typed edits to the floor plan already on a board ----
-  type PlanBoardEl = HTMLElement & { planState?: () => { boardId: string; doc: unknown } | null; applyPlanDoc?: (doc: unknown, summary: string) => boolean };
+  type PlanBoardEl = HTMLElement & { planState?: () => { boardId: string; doc: unknown } | null; applyPlanDoc?: (doc: unknown, summary: string) => boolean; refitWhole?: () => void };
   /** Who made the plan edit being applied right now (the history line). */
   let planEditBy: EngineId | null = null;
   /** The plan board an edit goes to: the focused one, else the Floor plan board. */
@@ -3827,7 +3827,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         // The whole plan stays in view after an edit that grew it (hand edit
         // keeps the view otherwise, and a new room went off the top).
         if (ok) { nextChips?.refresh(); approvedChange(frameId); bodyLanguage('yes'); }
-        if (ok) requestAnimationFrame(() => refitPlans(frameId));
+        if (ok) requestAnimationFrame(() => live.refitWhole?.());
       };
       const card = renderProposalCard(document, {
         id: `p-${frameId}`, title: summary, youAsked: text, status: 'changed',

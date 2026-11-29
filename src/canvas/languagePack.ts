@@ -216,7 +216,8 @@ export function packPrompt(lang: string): string {
     `Translate the smart-canvas UI into ${name}. Reply with JSON only:`,
     `{"lang":"${lang}","strings":{key:text},"phrases":{intent:[phrases]},"status":{key:text}}`,
     `UI strings (key: English): ${Object.entries(EN_PACK.strings).map(([k, v]) => `${k}: ${v}`).join('; ')}.`,
-    `Every UI string key is required except ${LANG_OPTIONAL_KEYS.join(', ')}.`,
+    // Tools is always on screen: asked for like the core keys (still optional when checked).
+    `Every UI string key is required except ${LANG_OPTIONAL_KEYS.filter((k) => k !== 'tools').join(', ')}.`,
     `Status lines said after a device command (key: English): ${Object.entries(EN_STATUS).map(([k, v]) => `${k}: ${v}`).join('; ')}.`,
     `Phrases are what she might say for an intent; intents: ${INTENT_KEYS.join(', ')}.`,
     `${name} in its own script, each string at most ${MAX_STRING} characters, no markup.`,

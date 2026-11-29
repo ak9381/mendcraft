@@ -107,7 +107,7 @@ export function createPlanRenderer(
     return Number.isFinite(k) && k > 0.01 ? k : 1;
   }
 
-  function fitView(): void {
+  function fitView(o: { whole?: boolean } = {}): void {
     fitSig = boundsSig();
     const b = planBounds(doc());
     const rect = svg.getBoundingClientRect();
@@ -140,7 +140,9 @@ export function createPlanRenderer(
     const h = maxY - minY;
     scale = Math.min(W / w, H / h, 0.3);
     const fitScale = scale;
-    if (handFit) scale = Math.max(HAND_SCALE.min, Math.min(HAND_SCALE.max, scale));
+    // Hand edit holds walls big enough to point at; a whole-plan fit (after a
+    // spoken edit) shows every room instead.
+    if (handFit && !o.whole) scale = Math.max(HAND_SCALE.min, Math.min(HAND_SCALE.max, scale));
     // Held above the fit (the plan overflows): centre the walls themselves,
     // not the outer-dimension band around them.
     const tight = handFit && scale > fitScale;
@@ -755,6 +757,12 @@ export function createPlanRenderer(
     fitted = true;
     render();
   }
+  /** Every room in view, even in hand edit (after a spoken or typed edit). */
+  function fitWhole(): void {
+    fitView({ whole: true });
+    fitted = true;
+    render();
+  }
 
   function drawGrid(W: number, H: number): void {
     // Draw grid lines at GRID_MM spacing across the visible world rect.
@@ -953,6 +961,7 @@ export function createPlanRenderer(
   return {
     render,
     fit,
+    fitWhole,
     pick,
     beginDrag(clientX, clientY, opts) {
       lastPinch = { x: clientX, y: clientY };

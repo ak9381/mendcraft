@@ -100,6 +100,11 @@ export class PlanBoardElement extends A2uiLitElement<typeof PlanBoardApi> {
     if (this.is3d) return;
     this.view?.fit?.();
   }
+  /** After a spoken or typed plan edit: every room in view (hand edit included). */
+  refitWhole(): void {
+    if (this.is3d) return;
+    (this.view?.fitWhole ?? this.view?.fit)?.call(this.view);
+  }
   /** This board's plan id and its drawing right now (for saving with the board). */
   planState(): { boardId: string; doc: unknown } | null {
     const p = this.controller?.props;
