@@ -235,7 +235,74 @@ export type RelayRole = 'host' | 'phone' | 'control';
 export type RelayCommandKind =
   | 'undo' | 'redo' | 'command' | 'nudge' | 'mic' | 'transfer' | 'announce' | 'aiEvent' | 'whoIsThere'
   | 'sensePoint' | 'pointResult' | 'gimbalCue' | 'gimbalMode' | 'ping' | 'pong' | 'attention' | 'codeOpen'
-  | 'musicPress' | 'musicReply' | 'musicAsk' | 'musicAnswer';
+  | 'musicPress' | 'musicReply' | 'musicAsk' | 'musicAnswer' | 'deviceAsk' | 'deviceAnswer';
+
+// • 'deviceAsk' — the paired iPhone → host: a LAMP press (or, with no intent,
+//   a state read) from a board the laptop sent, for a lamp only the laptop
+//   reaches (WiZ via its local bridge). text: JSON {id, sid, deviceId, intent?}
+//   — intent only lamp fields (on / brightness / temp / rgb / sceneId), sid the
+//   host session the phone knows. 'deviceAnswer' — host → phones: JSON {id, ok,
+//   state?, line?}; state only lamp fields. Parsed by parseDeviceAsk /
+//   parseDeviceAnswer. The gimbal never rides this (the iPhone drives it).
+export interface LampIntentWire { on?: boolean; brightness?: number; temp?: number; rgb?: { r: number; g: number; b: number }; sceneId?: number }
+export interface LampStateWire { cls: 'lamp'; on: boolean; brightness: number; temp?: number; color?: string; sceneId?: number; unreachable?: boolean; sim?: boolean }
+export interface DeviceAskMsg { id: string; sid: string; deviceId: string; intent?: LampIntentWire }
+export interface DeviceAnswerMsg { id: string; ok: boolean; state?: LampStateWire; line?: string }
+const WIRE_DEVICE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const intIn = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+/** Lamp fields only; null when anything else (or nothing) is there. */
+export function coerceLampIntent(raw: unknown): LampIntentWire | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const keys = Object.keys(o);
+  if (!keys.length || keys.some((k) => !['on', 'brightness', 'temp', 'rgb', 'sceneId'].includes(k))) return null;
+  const out: LampIntentWire = {};
+  if (o.on !== undefined) { if (typeof o.on !== 'boolean') return null; out.on = o.on; }
+  if (o.brightness !== undefined) { if (!intIn(o.brightness, 0, 100)) return null; out.brightness = Math.round(o.brightness); }
+  if (o.temp !== undefined) { if (!intIn(o.temp, 1000, 10000)) return null; out.temp = Math.round(o.temp); }
+  if (o.sceneId !== undefined) { if (!intIn(o.sceneId, 0, 1000) || !Number.isInteger(o.sceneId)) return null; out.sceneId = o.sceneId; }
+  if (o.rgb !== undefined) {
+    const c = o.rgb as Record<string, unknown> | null;
+    if (!c || typeof c !== 'object' || !intIn(c.r, 0, 255) || !intIn(c.g, 0, 255) || !intIn(c.b, 0, 255)) return null;
+    out.rgb = { r: Math.round(c.r), g: Math.round(c.g), b: Math.round(c.b) };
+  }
+  return out;
+}
+export function coerceLampState(raw: unknown): LampStateWire | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  if (o.cls !== 'lamp' || typeof o.on !== 'boolean' || !intIn(o.brightness, 0, 100)) return null;
+  const out: LampStateWire = { cls: 'lamp', on: o.on, brightness: Math.round(o.brightness) };
+  if (intIn(o.temp, 0, 10000)) out.temp = Math.round(o.temp);
+  if (typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color)) out.color = o.color;
+  if (intIn(o.sceneId, 0, 1000)) out.sceneId = Math.round(o.sceneId);
+  if (o.unreachable === true) out.unreachable = true;
+  if (o.sim === true) out.sim = true;
+  return out;
+}
+export function parseDeviceAsk(text: unknown): DeviceAskMsg | null {
+  if (typeof text !== 'string' || text.length > MUSIC_JSON_MAX) return null;
+  let o: Record<string, unknown>;
+  try { o = JSON.parse(text) as Record<string, unknown>; } catch { return null; }
+  if (!o || typeof o !== 'object' || !isSessionId(o.id) || !isSessionId(o.sid) || typeof o.deviceId !== 'string' || !WIRE_DEVICE_ID.test(o.deviceId)) return null;
+  const out: DeviceAskMsg = { id: o.id, sid: o.sid, deviceId: o.deviceId };
+  if (o.intent !== undefined) {
+    const i = coerceLampIntent(o.intent);
+    if (!i) return null;
+    out.intent = i;
+  }
+  return out;
+}
+export function parseDeviceAnswer(text: unknown): DeviceAnswerMsg | null {
+  if (typeof text !== 'string' || text.length > MUSIC_JSON_MAX) return null;
+  let o: Record<string, unknown>;
+  try { o = JSON.parse(text) as Record<string, unknown>; } catch { return null; }
+  if (!o || typeof o !== 'object' || !isSessionId(o.id) || typeof o.ok !== 'boolean') return null;
+  const out: DeviceAnswerMsg = { id: o.id, ok: o.ok };
+  if (o.state !== undefined) { const st = coerceLampState(o.state); if (!st) return null; out.state = st; }
+  if (typeof o.line === 'string' && o.line) out.line = o.line.slice(0, 300);
+  return out;
+}
 
 /** The only speaker presses the laptop may relay to the iPhone's player. */
 /** 'state' only reads what plays and the volume (no change). */
@@ -526,7 +593,7 @@ export type RelayMessage =
   /** Hub → phone: names filled back, plus the route line and Gemini byte count. */
   | { v: 1; from: 'host'; type: 'privacyReply'; reply: PrivacyReply };
 
-const COMMAND_KINDS: readonly string[] = ['undo', 'redo', 'command', 'nudge', 'mic', 'transfer', 'announce', 'aiEvent', 'whoIsThere', 'sensePoint', 'pointResult', 'gimbalCue', 'gimbalMode', 'ping', 'pong', 'attention', 'codeOpen', 'musicPress', 'musicReply', 'musicAsk', 'musicAnswer'];
+const COMMAND_KINDS: readonly string[] = ['undo', 'redo', 'command', 'nudge', 'mic', 'transfer', 'announce', 'aiEvent', 'whoIsThere', 'sensePoint', 'pointResult', 'gimbalCue', 'gimbalMode', 'ping', 'pong', 'attention', 'codeOpen', 'musicPress', 'musicReply', 'musicAsk', 'musicAnswer', 'deviceAsk', 'deviceAnswer'];
 /** Kinds whose `text` is a JSON payload (parsed by the canvas), not an utterance. */
 const JSON_KINDS: readonly string[] = ['transfer', 'announce', 'aiEvent', 'sensePoint', 'pointResult', 'ping', 'pong'];
 
@@ -555,6 +622,8 @@ export function validateCommand(raw: unknown): RelayCommand | null {
   if (c.kind === 'musicReply') return parseMusicReply(c.text) ? { kind: 'musicReply', text: c.text as string } : null;
   if (c.kind === 'musicAsk') return parseMusicAsk(c.text) ? { kind: 'musicAsk', text: c.text as string } : null;
   if (c.kind === 'musicAnswer') return parseMusicReply(c.text) ? { kind: 'musicAnswer', text: c.text as string } : null;
+  if (c.kind === 'deviceAsk') return parseDeviceAsk(c.text) ? { kind: 'deviceAsk', text: c.text as string } : null;
+  if (c.kind === 'deviceAnswer') return parseDeviceAnswer(c.text) ? { kind: 'deviceAnswer', text: c.text as string } : null;
   // 'attention' carries one allow-listed word and the host session id.
   if (c.kind === 'attention') return parseAttention(c.text) ? { kind: 'attention', text: c.text as string } : null;
   if (c.kind === 'nudge' && !(isUnit(c.dx) && isUnit(c.dy) && (c.dx || c.dy))) return null;

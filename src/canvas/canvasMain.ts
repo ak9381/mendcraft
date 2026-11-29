@@ -490,8 +490,9 @@ afterFirstPaint(() => {
         // them and answers with what Spotify reports (music/iphoneMusic.ts).
         // This iPhone's speaker presses when its own player isn't connected:
         // the laptop plays them and answers ('musicAsk' / 'musicAnswer').
-        h.setMusicLink(s ? { send: (text) => s.sendCommand({ kind: 'musicAsk', text }), sid: () => s.hostSid?.() ?? null } : null);
+        h.setMusicLink(s ? { send: (kind, text) => s.sendCommand({ kind, text }), sid: () => s.hostSid?.() ?? null } : null);
         if (phonePlatform === 'ios') s?.onMusicAnswer?.((a) => h.musicAnswer(a));
+        if (phonePlatform === 'ios') s?.onDeviceAnswer?.((a) => h.deviceAnswer(a));
         if (phonePlatform === 'ios') s?.onMusicPress?.((press) => { void h.musicPress(press, (text) => s.sendCommand({ kind: 'musicReply', text })).catch(() => undefined); });
       },
       joinExtras: { announceStatus: () => announceStatus() },

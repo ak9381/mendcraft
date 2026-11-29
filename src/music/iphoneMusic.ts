@@ -133,14 +133,16 @@ export function musicPatch(r: MusicResult): Partial<DeviceState> {
     source: 'spotify',
     playingOn: r.on ?? (r.connected ? IPHONE_PLAYER_NAME : ''),
     sim: false,
+    // A real answer: any older refusal on the tile is gone.
+    error: '',
     ...(r.volume !== undefined ? { volume: r.volume } : {}),
   };
 }
 
 export interface NativeMusicConnectorDeps {
   inner: DeviceConnector;
-  /** true: this speaker's presses go to the iPhone's player now. */
-  route(): boolean;
+  /** true: this press goes to the iPhone's player now. */
+  route(ask: MusicAsk): boolean;
   /** Run one press on the iPhone player (here, or over the relay). */
   exec(ask: MusicAsk): Promise<MusicResult>;
   say(text: string): void;
@@ -154,10 +156,16 @@ export interface NativeMusicConnectorDeps {
 export function createNativeMusicConnector(deps: NativeMusicConnectorDeps): DeviceConnector {
   return {
     async run(intent) {
-      if (!isSpeakerDevice(intent.deviceId) || !deps.route()) return deps.inner.run(intent);
+      if (!isSpeakerDevice(intent.deviceId)) return deps.inner.run(intent);
       const ask = musicAskFor(intent);
-      if (!ask) return deps.inner.run(intent);
+      if (!ask || !deps.route(ask)) return deps.inner.run(intent);
       const r = await deps.exec(ask);
+      // Volume is the iPhone's own output volume: it says nothing about what
+      // plays, so only the volume changes on the tile.
+      if (ask.op === 'volume') {
+        if (!r.ok) { const line = r.line || NATIVE_NO_ANSWER_LINE; deps.say(line); throw new DeviceError(line); }
+        return { volume: r.volume ?? ask.volume, error: '' };
+      }
       if (deps.status) { deps.status.spotify = r.connected; deps.status.target = r.connected ? (r.on ?? IPHONE_PLAYER_NAME) : ''; }
       if (!r.ok) {
         const line = r.line || NATIVE_NO_ANSWER_LINE;
@@ -248,12 +256,17 @@ export function routeToIphone(music: IphoneMusicState | null, paired: boolean, _
  *  the laptop plays it (its Spotify Web API sign-in, over the relay). Never
  *  signs in to Spotify here. */
 export async function phoneMusicExec(plugin: NativeSpotifyPlugin | null, ask: MusicAsk, toLaptop: (ask: MusicAsk) => Promise<MusicResult>): Promise<MusicResult> {
+  let own: NativeMusicState | null = null;
   if (plugin) {
-    let connected = false;
-    try { connected = coerceNativeState(await plugin.state()).connected; } catch { /* not connected */ }
-    if (connected) return runMusicOnPlugin(plugin, ask, null);
+    try { own = coerceNativeState(await plugin.state()); } catch { own = null; }
+    if (own && own.available === false) own = null;
+    // Volume is this iPhone's system output volume (the Bluetooth speaker
+    // follows): the plugin sets it with or without a Spotify connection.
+    if (own && (own.connected || ask.op === 'volume')) return runMusicOnPlugin(plugin, ask, null);
   }
-  return toLaptop(ask);
+  const r = await toLaptop(ask);
+  // What plays comes from the laptop's Spotify; the volume is this iPhone's own.
+  return own?.volume !== undefined && ask.op === 'state' ? { ...r, volume: own.volume } : r;
 }
 
 /** The device intent a phone's press asks the laptop's speaker for (null: 'state'). */
@@ -271,8 +284,8 @@ export interface PhoneAskDeps {
   speakerId(): string | null;
   /** The laptop's own device lane (actQueue.act): the tile and rows follow. */
   act(intent: DeviceIntent): Promise<DeviceState>;
-  /** The speaker's state now (after a fresh volume read for 'state'). */
-  read(id: string): Promise<DeviceState | undefined>;
+  /** The speaker's state now, read fresh from Spotify's current player. */
+  read(id: string): Promise<(DeviceState & { artist?: string }) | undefined>;
   where(): MusicWhere;
 }
 
@@ -281,12 +294,14 @@ export async function answerPhoneMusicAsk(ask: MusicAsk, deps: PhoneAskDeps): Pr
   const id = deps.speakerId();
   if (!id) return fail(LAPTOP_NO_SPEAKER_LINE);
   const intent = intentForAsk(ask, id);
-  let st: DeviceState | undefined;
+  let st: (DeviceState & { artist?: string }) | undefined;
   try { st = intent ? await deps.act(intent) : await deps.read(id); } catch { st = undefined; }
   if (!st) return fail(LAPTOP_NO_ANSWER_LINE);
   const where = deps.where();
-  const base = { connected: where.spotify, playing: !!st.playing, track: st.trackTitle ?? '', artist: '', ...(typeof st.volume === 'number' ? { volume: st.volume } : {}), ...(st.playingOn || where.target ? { on: st.playingOn || where.target } : {}) };
-  if (st.error) return { ok: false, ...base, line: st.error };
+  const base = { connected: where.spotify, playing: !!st.playing, track: st.trackTitle ?? '', artist: st.artist ?? '', ...(typeof st.volume === 'number' ? { volume: st.volume } : {}), ...(st.playingOn || where.target ? { on: st.playingOn || where.target } : {}) };
+  // A state read is fresh: an old refusal still on the laptop's tile is not
+  // this answer (it would pop up on the iPhone again).
+  if (st.error && intent) return { ok: false, ...base, line: st.error };
   const line = ask.op === 'play' && st.playing ? `${st.trackTitle ? `Playing ${st.trackTitle}` : 'Playing'} on ${st.playingOn || where.target || 'Spotify'} via Spotify.` : undefined;
   return { ok: true, ...base, ...(line ? { line } : {}) };
 }

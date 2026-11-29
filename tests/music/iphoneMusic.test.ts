@@ -6,10 +6,9 @@ import { createDeviceStore, DeviceError, type DeviceConnector } from '../../src/
 import {
   answerMusicPress, createMusicRelayClient, createNativeMusicConnector, IPHONE_NO_ANSWER_LINE, musicAskFor,
   NATIVE_MISSING_LINE, NATIVE_NOT_CONNECTED_LINE, NO_SEARCH_NOTE, routeToIphone, runMusicOnPlugin, type MusicAsk,
-  answerPhoneMusicAsk, LAPTOP_LINK_LINE, phoneMusicExec, IPHONE_PLAYER_NAME,
+  answerPhoneMusicAsk, LAPTOP_LINK_LINE, phoneMusicExec, IPHONE_PLAYER_NAME, musicPatch,
 } from '../../src/music/iphoneMusic';
 import type { DeviceState } from '../../src/canvas/surfacePlan';
-import { VOLUME_DISALLOWED_NOTICE } from '../../src/canvas/spotifyConnector';
 import { getNativeSpotify, nativeSpotifyAvailable, type NativeMusicState, type NativeSpotifyPlugin } from '../../src/music/nativeSpotify';
 import { parseMusicAsk, parseMusicPress, parseMusicReply, validateCommand, type RandomBytes } from '../../src/relay/protocol';
 import { createFakeTransport } from '../../src/relay/transport';
@@ -247,7 +246,7 @@ describe('iPhone → laptop: presses without a connected iPhone player', () => {
     await guest.ping('n12345');
     await flush();
     const laptopActs: unknown[] = [];
-    const web: DeviceConnector = { run: vi.fn(async (i) => { laptopActs.push(i); if (i.volume !== undefined) throw new DeviceError(VOLUME_DISALLOWED_NOTICE); return { playing: i.playing ?? true, trackTitle: 'Laptop Pick', source: 'spotify' as const, playingOn: 'iPhone' }; }) };
+    const web: DeviceConnector = { run: vi.fn(async (i) => { laptopActs.push(i); return { playing: i.playing ?? true, trackTitle: 'Laptop Pick', source: 'spotify' as const, playingOn: 'iPhone' }; }) };
     const laptopStore = createDeviceStore({ 'speaker-spotify': { cls: 'music', on: false, brightness: 0, playing: false, trackTitle: '' } }, web, () => {}, () => null);
     const where = { spotify: true, target: 'iPhone' };
     host.onCommand((cmd) => {
@@ -277,7 +276,7 @@ describe('iPhone → laptop: presses without a connected iPhone player', () => {
     const phoneInner = inner();
     const c = createNativeMusicConnector({ inner: phoneInner, route: () => true, exec: (a) => phoneMusicExec(f.plugin, a, (x) => toLaptop.request(x)), say: (t) => { said.push(t); } });
     const phoneStore = createDeviceStore({ 'speaker-spotify': { cls: 'music', on: false, brightness: 0, playing: false, trackTitle: '' } }, c, () => {}, () => null);
-    return { phoneStore, laptopStore, laptopActs, f, said, phoneInner };
+    return { phoneStore, laptopStore, laptopActs, f, said, phoneInner, toLaptop };
   }
 
   it('relayed to the laptop, which plays it on its own speaker lane; the phone tile shows the reply; never connect()', async () => {
@@ -311,11 +310,25 @@ describe('iPhone → laptop: presses without a connected iPhone player', () => {
     expect(LAPTOP_LINK_LINE).toBe('Connect the laptop to control music. Nothing played.');
   });
 
-  it("volume: the laptop's Spotify refuses it on the iPhone, and the phone tile says to use the speaker's own volume", async () => {
+  it("volume: this iPhone's own system volume through the plugin, no Spotify connection needed, the laptop never asked", async () => {
     const r = await rig();
     await r.phoneStore.act({ deviceId: 'speaker-spotify', volume: 30 });
-    expect(r.phoneStore.get('speaker-spotify')).toMatchObject({ error: VOLUME_DISALLOWED_NOTICE });
-    expect(r.f.calls).toEqual([]);
+    expect(r.f.calls).toEqual(['volume:30']);
+    expect(r.laptopActs).toEqual([]);
+    expect(r.phoneStore.get('speaker-spotify')).toMatchObject({ volume: 30, error: '' });
+    expect(r.f.plugin.connect).not.toHaveBeenCalled();
+  });
+
+  it("the phone tile's real state: a 'state' ask the laptop answers from Spotify, with this iPhone's volume; an old refusal on the laptop tile is not sent back", async () => {
+    const r = await rig();
+    r.laptopStore.patch('speaker-spotify', { playing: true, trackTitle: 'Now On', error: 'Old refusal.' });
+    const res = await phoneMusicExec(r.f.plugin, { op: 'state' }, (a) => r.toLaptop.request(a));
+    expect(res).toMatchObject({ ok: true, playing: true, track: 'Now On', volume: 40 });
+    expect(res.line).toBeUndefined();
+    r.phoneStore.patch('speaker-spotify', { error: 'Spotify on this device doesn’t allow volume from here.' });
+    r.phoneStore.patch('speaker-spotify', musicPatch(res));
+    expect(r.phoneStore.get('speaker-spotify')).toMatchObject({ playing: true, trackTitle: 'Now On', error: '' });
+    expect(r.f.plugin.connect).not.toHaveBeenCalled();
   });
 
   it('musicAsk is validated', () => {
@@ -323,5 +336,29 @@ describe('iPhone → laptop: presses without a connected iPhone player', () => {
     expect(parseMusicAsk(JSON.stringify({ id: 'ask1xx', sid: 'host1234', op: 'pause', query: 'jazz' }))).toBeNull();
     expect(parseMusicAsk(JSON.stringify({ id: 'ask1xx', op: 'play' }))).toBeNull();
     expect(validateCommand({ kind: 'musicAsk', text: JSON.stringify({ id: 'ask1xx', sid: 'host1234', op: 'shuffle' }) })).toBeNull();
+  });
+});
+
+describe('laptop board volume → the paired iPhone (plugin present, even not connected)', () => {
+  it("sends the volume press over musicPress; the iPhone's system volume answer shows on the laptop tile; Spotify's volume API is never called", async () => {
+    const tr = createFakeTransport();
+    const host = await createHostSession(tr, seqRandom());
+    const guest = await createGuestSession(tr, host.token);
+    await flush(); await guest.ping('n12345'); await flush();
+    const f = fakePlugin({ connected: false, volume: 20 });
+    guest.onMusicPress!((press) => { void answerMusicPress(press, (a) => runMusicOnPlugin(f.plugin, a, null), (text) => guest.sendCommand({ kind: 'musicReply', text })); });
+    let n = 0;
+    const relay = createMusicRelayClient({ send: (p) => host.sendMusicPress(p), newId: () => `mid${++n}xx`, timeoutMs: 200 });
+    host.onCommand((cmd) => { if (cmd.kind === 'musicReply') relay.handleReply(cmd.text ?? ''); });
+    const web = inner();
+    const iphoneMusic = 'off' as const;
+    const c = createNativeMusicConnector({ inner: web, route: (a) => routeToIphone(iphoneMusic, true, true) || (a.op === 'volume' && !!iphoneMusic), exec: (a) => relay.request(a), say: () => {} });
+    const store = createDeviceStore({ 'speaker-spotify': { cls: 'music', on: false, brightness: 0, playing: true, trackTitle: 'Keeps', volume: 20 } }, c, () => {}, () => null);
+    await store.act({ deviceId: 'speaker-spotify', volume: 30 });
+    expect(f.calls).toEqual(['volume:30']);
+    expect(store.get('speaker-spotify')).toMatchObject({ volume: 30, playing: true, trackTitle: 'Keeps', error: '' });
+    expect(web.run).not.toHaveBeenCalled();
+    await store.act({ deviceId: 'speaker-spotify', playing: false });
+    expect(web.run).toHaveBeenCalledTimes(1); // play / pause stay on the Web API while the iPhone player is 'off'
   });
 });
