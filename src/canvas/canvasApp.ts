@@ -154,7 +154,7 @@ import { fixBoard, isAddGimbalAsk, routeLine, type RouteWorld } from './routeLin
 import { hear } from './hearing';
 import { createSpeechGate, VOICE_BACKUP_LINE, VOICE_STUCK_LINE } from '../ai/speechGate';
 import { cantDoYetLine, createTurnLog, createTurns, INTENT_STILL_LINE, INTENT_STILL_MS, rootTurn, watchdogOutcome, type Outcome, type OutcomeKind, type Turn, type TurnRecord } from './turns';
-import { answersPrompt, CANCEL_RE, CANCELLED_LINE, createConversation, MODAL_PRIORITY } from './conversation';
+import { answersPrompt, CANCEL_RE, CANCELLED_LINE, createConversation, MODAL_PRIORITY, NOTHING_CANCEL_RE, NOTHING_TO_CANCEL } from './conversation';
 import { NO_MODEL_LINE, replayRouteIn, type TurnKind } from './replayEngine';
 import { droppedLogLine, droppedSayLine } from './canvasPersistence';
 import { identifyDevice, onNanoBusyHandoff, TEXT_REPLY_SUFFIX, type VisionTrace } from '../ai/hybrid';
@@ -6405,6 +6405,13 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
       turnLog.tier(rootTurn(turn).id, 'modal');
       if (owned.claim === 'reprompt') settleTurn(turn, { kind: 'asked', line: statusEl.textContent ?? '', reason: `modal ${owned.by}` });
       else if (!turn.route()) settleTurn(turn, { kind: 'answered', line: statusEl.textContent ?? '', reason: `modal ${owned.by}` });
+      return true;
+    }
+    // A bare "cancel" with nothing waiting is not a chat line: it ended the
+    // soft flow it closed ("Left pairing." was said), or there was nothing.
+    if (NOTHING_CANCEL_RE.test(text) && !turnBusy) {
+      if (!owned.ended) say(NOTHING_TO_CANCEL);
+      settleTurn(turn, { kind: 'answered', line: statusEl.textContent ?? '', reason: 'cancel' });
       return true;
     }
     // CAD extras go to the focused plan board (else any plan board); with no

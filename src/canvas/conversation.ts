@@ -42,7 +42,7 @@ export interface Modal {
   listens?: boolean;
 }
 
-export interface HandleResult { claimed: boolean; by?: ModalId; claim?: Claim }
+export interface HandleResult { claimed: boolean; by?: ModalId; claim?: Claim; /** A soft modal this line ended (it was then routed). */ ended?: ModalId }
 
 export interface Conversation {
   register(m: Modal): void;
@@ -56,6 +56,9 @@ export interface Conversation {
 
 export const CANCEL_RE = /^\s*(?:please\s+)?(?:cancel|never\s*mind|stop|forget\s+it)(?:\s+(?:it|that))?\s*[.!]*\s*$/i;
 export const CANCELLED_LINE = 'Okay, cancelled.';
+/** "cancel" / "never mind" / "forget it" (not "stop": that one stops the gimbal). */
+export const NOTHING_CANCEL_RE = /^\s*(?:please\s+)?(?:cancel|never\s*mind|forget\s+it)(?:\s+(?:it|that))?\s*[.!]*\s*$/i;
+export const NOTHING_TO_CANCEL = 'Nothing to cancel.';
 /** "Answer the question first: yes, no, or say cancel." */
 export const answersPrompt = (answers: readonly string[]): string => `Answer the question first: ${answers.join(', ')}, or say cancel.`;
 
@@ -75,6 +78,7 @@ export function createConversation(d: { say(line: string): void; log?(line: stri
       for (const m of ordered()) { if (m.listens === false) continue; m.cancel(); d.log?.(`modal ${m.id}: cancelled (${reason})`); }
     },
     handle(h) {
+      let ended: ModalId | undefined;
       for (const m of ordered()) {
         if (m.listens === false) continue;
         // A modal opened by an earlier modal's answer is not offered this line.
@@ -95,9 +99,10 @@ export function createConversation(d: { say(line: string): void; log?(line: stri
         if (c === 'end-and-pass') {
           if (m.endLine) d.say(m.endLine);
           d.log?.(`modal ${m.id}: ended, line routed`);
+          ended ??= m.id;
         }
       }
-      return { claimed: false };
+      return ended ? { claimed: false, ended } : { claimed: false };
     },
   };
 }
