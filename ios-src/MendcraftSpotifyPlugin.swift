@@ -47,11 +47,20 @@ public class MendcraftSpotifyPlugin: CAPPlugin, CAPBridgedPlugin {
     static weak var shared: MendcraftSpotifyPlugin?
     /** A callback URL that arrived before the plugin loaded (cold launch). */
     static var pendingURL: URL?
+    /** The last callback seen (scheme, host, parameter names), for diagnosis. */
+    static var lastCallback = "none"
 
     /** Call from SceneDelegate scene(_:openURLContexts:) and/or AppDelegate
      *  application(_:open:options:). True when the URL was Spotify's callback. */
     @discardableResult
     public static func handleOpenURL(_ url: URL) -> Bool {
+        // What came back (keys only, never the token), for the tile when it fails.
+        var keys: [String] = []
+        if let q = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            keys += (q.queryItems ?? []).map { $0.name }
+            if let f = q.fragment { keys += f.split(separator: "&").map { String($0.split(separator: "=").first ?? "") } }
+        }
+        lastCallback = "\(url.scheme ?? "")://\(url.host ?? "") [\(keys.joined(separator: ","))]"
         guard url.scheme == redirectURL.scheme, url.host == redirectURL.host else { return false }
         if let p = shared { DispatchQueue.main.async { p.didOpen(url) } } else { pendingURL = url }
         return true
@@ -119,13 +128,22 @@ public class MendcraftSpotifyPlugin: CAPPlugin, CAPBridgedPlugin {
     private var connecting = false
     private var lastError = ""
     private lazy var remoteDelegate = RemoteDelegate(owner: self)
+    /** PKCE sign-in (Spotify retired the implicit token App Remote used to ask
+     *  for: the Spotify app answered "TokenExchanger … kPermanentNetworkError"). */
+    private var sessionManager: SPTSessionManager?
+    private lazy var sessionDelegate = SessionDelegate(owner: self)
 
     private var token: String? {
         get { UserDefaults.standard.string(forKey: MendcraftSpotifyPlugin.tokenKey) }
         set { UserDefaults.standard.set(newValue, forKey: MendcraftSpotifyPlugin.tokenKey) }
     }
 
-    private func remote(_ id: String) -> SPTAppRemote? {
+    private static let clientIdKey = "mendcraft.spotify.clientId"
+    private func remote(_ given: String) -> SPTAppRemote? {
+        // The client id is remembered, so a callback that arrives before any
+        // press this run (or after a relaunch) can still be used.
+        let id = given.isEmpty ? (UserDefaults.standard.string(forKey: MendcraftSpotifyPlugin.clientIdKey) ?? "") : given
+        if !given.isEmpty { UserDefaults.standard.set(given, forKey: MendcraftSpotifyPlugin.clientIdKey) }
         if let r = appRemote, id.isEmpty || id == clientId { return r }
         guard !id.isEmpty else { return appRemote }
         clientId = id
@@ -139,7 +157,7 @@ public class MendcraftSpotifyPlugin: CAPPlugin, CAPBridgedPlugin {
     private var connected: Bool { appRemote?.isConnected == true }
 
     private func snapshot() -> [String: Any] {
-        return ["available": true, "connected": connected, "playing": connected && playing, "track": track, "artist": artist, "volume": systemVolume(), "lastError": lastError]
+        return ["available": true, "connected": connected, "playing": connected && playing, "track": track, "artist": artist, "volume": systemVolume(), "lastError": lastError, "callback": MendcraftSpotifyPlugin.lastCallback, "hasToken": token != nil]
     }
 
     private func emit() { notifyListeners("playerState", data: snapshot()) }
@@ -157,21 +175,34 @@ public class MendcraftSpotifyPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.connectCalls.append(call)
                 self.startConnect(r, t, why: "press")
             } else {
-                NSLog("[MendcraftSpotify] no token: opening Spotify to authorize")
-                // Opens Spotify for the sign-in; it returns through the callback URL.
-                // The play call resolves now: connected:false, authorizing:true.
-                r.authorizeAndPlayURI("") { opened in
-                    var s = self.snapshot()
-                    s["authorizing"] = opened
-                    if !opened { s["error"] = "Spotify is not installed on this iPhone" }
-                    call.resolve(s)
-                }
+                NSLog("[MendcraftSpotify] no token: PKCE sign-in through Spotify")
+                // Opens Spotify for the sign-in; it returns through the callback URL
+                // with a code the SDK exchanges (PKCE). The play call resolves now.
+                let config = SPTConfiguration(clientID: self.clientId, redirectURL: MendcraftSpotifyPlugin.redirectURL)
+                config.playURI = "" // Spotify resumes what it had, so it is awake for App Remote
+                let m = SPTSessionManager(configuration: config, delegate: self.sessionDelegate)
+                self.sessionManager = m
+                var s = self.snapshot()
+                if !m.isSpotifyAppInstalled { s["error"] = "Spotify is not installed on this iPhone"; call.resolve(s); return }
+                m.initiateSession(with: [.appRemoteControl], options: .default, campaign: nil)
+                s["authorizing"] = true
+                call.resolve(s)
             }
         }
     }
 
     fileprivate func didOpen(_ url: URL) {
-        guard let r = appRemote else { return }
+        if let m = sessionManager, m.application(UIApplication.shared, open: url, options: [:]) {
+            NSLog("[MendcraftSpotify] callback handed to the session manager")
+            return
+        }
+        guard let r = appRemote ?? remote("") else {
+            // No client id known yet: keep the token from the URL for the next press.
+            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            let frag = comps?.fragment.map { URLComponents(string: "x:?" + $0)?.queryItems ?? [] } ?? []
+            if let t = ((comps?.queryItems ?? []) + frag).first(where: { $0.name == "access_token" })?.value { token = t }
+            return
+        }
         let params = r.authorizationParameters(from: url)
         if let t = params?[SPTAppRemoteAccessTokenKey] {
             NSLog("[MendcraftSpotify] callback: token received")
@@ -199,6 +230,21 @@ public class MendcraftSpotifyPlugin: CAPPlugin, CAPBridgedPlugin {
         NSLog("[MendcraftSpotify] connect (%@)", why)
         r.connectionParameters.accessToken = t
         r.connect()
+    }
+
+    fileprivate func didInitiate(_ session: SPTSession) {
+        NSLog("[MendcraftSpotify] session ready")
+        token = session.accessToken
+        lastError = ""
+        guard let r = appRemote ?? remote("") else { return }
+        startConnect(r, session.accessToken, why: "session")
+    }
+
+    fileprivate func didFailSession(_ error: Error) {
+        let e = error as NSError
+        lastError = "sign-in failed: \(e.localizedDescription) [\(e.domain) \(e.code)]"
+        NSLog("[MendcraftSpotify] %@", lastError)
+        emit()
     }
 
     fileprivate func didConnect() {
@@ -270,6 +316,20 @@ public class MendcraftSpotifyPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /** NSObject delegate (the plugin's own superclass already is one, but the
      *  SPT protocols are kept off the plugin so the stub build stays simple). */
+    fileprivate final class SessionDelegate: NSObject, SPTSessionManagerDelegate {
+        weak var owner: MendcraftSpotifyPlugin?
+        init(owner: MendcraftSpotifyPlugin) { self.owner = owner }
+        func sessionManager(manager: SPTSessionManager, didInitiate session: SPTSession) {
+            DispatchQueue.main.async { self.owner?.didInitiate(session) }
+        }
+        func sessionManager(manager: SPTSessionManager, didFailWith error: Error) {
+            DispatchQueue.main.async { self.owner?.didFailSession(error) }
+        }
+        func sessionManager(manager: SPTSessionManager, didRenew session: SPTSession) {
+            DispatchQueue.main.async { self.owner?.didInitiate(session) }
+        }
+    }
+
     fileprivate final class RemoteDelegate: NSObject, SPTAppRemoteDelegate, SPTAppRemotePlayerStateDelegate {
         weak var owner: MendcraftSpotifyPlugin?
         init(owner: MendcraftSpotifyPlugin) { self.owner = owner }
