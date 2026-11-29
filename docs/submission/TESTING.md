@@ -88,8 +88,10 @@ Replay.
 - Voice input needs the network. Offline, type.
 - The iPhone app's on-device step calls Apple Foundation Models directly, not
   through Firebase AI Logic; its cloud calls go through Firebase AI Logic like
-  the web app (Devpost confirmed this combination on 24 Nov 2026). It ran on
-  the builder's iPhone during the 28 and 29 Nov shoot ("Apple · on device").
+  the web app (Devpost confirmed this combination on 24 Nov 2026). The app ran
+  on the builder's iPhone in the 28 and 29 Nov shoot and showed Apple's model
+  as ready ("Apple · on device"); the filmed iPhone AI step is the pointing
+  photo, which went to Gemini through Firebase AI Logic.
   The web app does not use it.
 - The Android app runs the same web canvas, but no model generates on the
   phone: it only checks ML Kit's Gemini Nano status, so its local steps use

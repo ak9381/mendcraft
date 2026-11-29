@@ -4,7 +4,8 @@
 //
 // Firebase's iOS HybridModel API was removed in firebase-ios-sdk 13.2.0
 // (16 Nov 2026), so this talks to Apple's FoundationModels framework
-// directly. Run on an iPhone with Apple Intelligence during the 28 and 29 Nov 2026 shoot.
+// directly. Loaded on an iPhone with Apple Intelligence in the 28 and 29 Nov 2026
+// shoot, where the app showed the model as ready ("Apple · on device").
 
 import { isIosShell } from '../devices/native';
 import type { TextGenModel } from './hybrid';
