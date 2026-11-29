@@ -411,6 +411,6 @@ describe('wiring', () => {
     // Only opted-in lines are spoken, through ai/readAloud.ts (never every status line).
     expect(app).toMatch(/createReadAloud\(\{ speaker, enabled: \(\) => readAloud, packLang: \(\) => pack\?\.lang \}\)/);
     expect(app).toMatch(/else if \(o\.speak\) readAloudLines\.line\(/);
-    expect(app).toMatch(/let readAloud = loadReadAloud\(voiceStore\);/);
+    expect(app).toMatch(/let readAloud = opts\.tour \? false : loadReadAloud\(voiceStore\);/);
   });
 });
