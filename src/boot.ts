@@ -19,9 +19,9 @@ import { JUDGES_TOUR_URL } from './canvas/bootFlags';
 
 const flags = loadFlags();
 
-// Inside the thin Android shell (Capacitor) the bundle is served from
-// https://localhost/ with no path — the native app IS the remote, so route
-// there directly instead of the editor.
+// Inside a Capacitor shell (Android or iOS) the bundle is served from
+// https://localhost/ (or capacitor://localhost). Native shells open the
+// canvas (canvas/route.ts); the remote page branch below is web-only now.
 type CapGlobal = { isNativePlatform?: () => boolean; getPlatform?: () => string };
 const cap = (window as unknown as { Capacitor?: CapGlobal }).Capacitor;
 const isNativeShell = Boolean(cap?.isNativePlatform?.());

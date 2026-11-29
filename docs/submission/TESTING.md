@@ -35,6 +35,7 @@ says so instead of hiding it:
 
 - the route line reads "Gemini · cloud — Nano isn't available here, so Deep
   drafted it";
+  (in the app, Quick means Nano and Deep means Gemini);
 - a dashboard review says "Gemini made this draft, so there is no second
   pass.";
 - the bytes counter goes up for steps that Nano would have kept on the device.
@@ -90,3 +91,6 @@ Replay.
   the web app (Devpost confirmed this combination on 24 Nov 2026). It ran on
   the builder's iPhone during the 28 and 29 Nov shoot ("Apple · on device").
   The web app does not use it.
+- The Android app runs the same web canvas, but no model generates on the
+  phone: it only checks ML Kit's Gemini Nano status, so its local steps use
+  fixed rules and its cloud steps use Gemini via Firebase AI Logic.

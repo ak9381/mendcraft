@@ -5,27 +5,34 @@
 [![Firebase AI Logic](https://img.shields.io/badge/Firebase-AI%20Logic-ffca28)](#where-to-see-firebase-ai-logic-in-the-code)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
+*A smart canvas that builds around you. Speak or point, and get any app, any
+device, any language. Powered by Firebase AI Logic, with Gemini Nano on device
+and Gemini in the cloud.*
+
+**Judges: start at https://mendcraft.web.app/judges** (no setup, no camera).
+
 **Say it or show it with your hand. Gemini Nano drafts on your laptop, Gemini
 finishes in the cloud through Firebase AI Logic, and nothing changes until you
 say yes.**
 
-I built Mendcraft for my mom. She has arthritis, so small buttons and touch
-screens are hard for her. She designs interiors, and her first language is
-Kannada. Mendcraft is one canvas in Chrome where she asks for what she needs by
-voice or with a hand gesture, and every result comes back as a proposal she
-approves.
+I built Mendcraft with my mom in mind. She has arthritis, so small buttons and
+touch screens are hard for her. She designs interiors, and her first language
+is Kannada. Mendcraft is one canvas in Chrome. You ask for what you need by
+voice or with a hand gesture, and every result comes back as a proposal you
+approve.
 
 <!-- HERO: screenshot or GIF of the canvas goes here, e.g. docs/hero.png -->
 **Demo video:** VIDEO_URL
 
-Built from scratch for Google **#BuildHybridAI** (first commit 12 Nov 2026).
+Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 12 Nov 2026).
 
 **Contents:** [Judges: start here](#judges-start-here) ·
 [How the hybrid works](#how-the-hybrid-works) ·
 [Firebase AI Logic in the code](#where-to-see-firebase-ai-logic-in-the-code) ·
 [Features](#features) · [Privacy](#privacy) ·
 [What was verified where](#what-was-verified-where) ·
-[Run it locally](#run-it-locally) · [Prior work](#prior-work) ·
+[Run it locally](#run-it-locally) · [Platforms](#platforms) ·
+[Prior work](#prior-work) ·
 [License](#license)
 
 ---
@@ -57,9 +64,10 @@ What to look for while it runs:
 - The engine bar at the bottom: a **Nano** card ("on this device"), a
   **Gemini** card ("cloud") and **N B sent to cloud**.
 - The receipt on every review card, for example "Drafted by Nano on this
-  device · 0 B; improved by Gemini · 2.1 KB".
+  device · 0 B; improved by Gemini · 8.0 KB" (the dashboard in the video).
 - When Nano is missing, the route line says "Gemini · cloud — Nano isn't
-  available here, so Deep drafted it". The app never hides which model ran.
+  available here, so Deep drafted it". In the app, Quick means Nano and Deep
+  means Gemini. The app never hides which model ran.
 - **More → AI monitor** shows every model call, per device, as it happens.
 
 ---
@@ -88,7 +96,7 @@ again every time it loads.
 | --- | --- | --- |
 | Web, desktop Chrome (the main app) | Gemini Nano via Firebase AI Logic (`ONLY_ON_DEVICE`, and `PREFER_ON_DEVICE` for a camera crop) | Gemini via Firebase AI Logic (`ONLY_IN_CLOUD`): `gemini-3.5-flash-lite` by default from Remote Config, backup `gemini-3.1-flash-lite` after 2 s |
 | iOS, iPhone with Apple Intelligence (companion app: the same web canvas in a Capacitor shell) | Apple's on-device model (Foundation Models), called directly through our Capacitor plugin, not through Firebase AI Logic. Devpost confirmed on 24 Nov 2026 that this combination is allowed. | Gemini via Firebase AI Logic, from the same web code (for example the iPhone's point photo goes through `identifyDevice`) |
-| Android (companion app) | None. The app opens a remote control and camera page that loads no AI code. | None from the app itself |
+| Android (companion app: the same web canvas in a Capacitor shell) | No model generates on the phone. The app only checks ML Kit's Gemini Nano status, so local steps use fixed rules or go to Gemini. | Gemini via Firebase AI Logic, from the same web code. In the shoot the Android phone (a Nothing phone) was paired and received a board. |
 
 Not model calls: hand and face tracking (MediaPipe, in the browser), Chrome's
 speech recognition, the browser's voices for read aloud, and the fixed device
@@ -108,7 +116,7 @@ All in [src/ai/hybrid.ts](src/ai/hybrid.ts) unless noted.
 | Cloud turn (improving the draft, floor plans, connectors, language packs): `InferenceMode.ONLY_IN_CLOUD`, redacted, bytes counted on the real request | `runCanvasCloud()`, `streamCanvasPlanOrThrow()` |
 | Point at a device, camera crop: `InferenceMode.PREFER_ON_DEVICE` with image input | `identifyDevice()` |
 | Cloud model name and the 2 s backup | [src/firebase/remoteConfig.ts](src/firebase/remoteConfig.ts), [src/ai/hedge.ts](src/ai/hedge.ts) |
-| Which engine does each step, and the honest label when Nano is missing | `planEngines()` in [src/canvas/engines.ts](src/canvas/engines.ts) |
+| Which engine does each step, and the label when Nano is missing | `planEngines()` in [src/canvas/engines.ts](src/canvas/engines.ts) |
 | iPhone on-device model (not Firebase AI Logic, see the table above) | [src/ai/appleAI.ts](src/ai/appleAI.ts), [ios-src/MendcraftAppleAIPlugin.swift](ios-src/MendcraftAppleAIPlugin.swift) |
 
 Nano is used only when Chrome's `LanguageModel.availability()` returns
@@ -127,7 +135,7 @@ middle of a turn, the canvas hands the redacted prompt to Gemini and says so.
 - **Floor plan.** "draw the floor plan": Gemini writes the plan as a document
   and code draws it as checked geometry. "add a study next to bedroom 2" is
   done by Nano on the laptop. "check accessibility" checks every door against
-  the 815 mm clear width minimum ([src/core/a11y.ts](src/core/a11y.ts),
+  the 815 mm clear width minimum (a door width check, nothing more) ([src/core/a11y.ts](src/core/a11y.ts),
   [src/plan/accessibility.ts](src/plan/accessibility.ts)). "show 3D" and
   "export DXF" run locally ([src/plan/extrude3d.ts](src/plan/extrude3d.ts),
   [src/plan/export.ts](src/plan/export.ts)).
@@ -143,10 +151,10 @@ middle of a turn, the canvas hands the redacted prompt to Gemini and says so.
   replies stay in English.
 - **Hands** (More → Hands, camera on). Palm to point, fist to click, hold a fist
   to move a board, two fists to zoom. Right thumbs up approves a review, right
-  thumbs down rejects it, left thumbs down is undo. Pinch does nothing. The full
+  thumbs down rejects it, left thumbs down is undo. The full
   table is in [src/canvas/gestureBindings.ts](src/canvas/gestureBindings.ts).
   Hover to click is optional. Register locks control to the owner's face and
-  hands, and the hands pause when she looks away.
+  hands, and the hands pause when you look away.
 - **Phones.** A phone joins with a short sound chime or a typed code (see
   [Judges: start here](#judges-start-here)). To move a board to a phone, hold
   four fingers up (thumb folded) still for a moment, then sweep toward the side
@@ -174,8 +182,8 @@ on a network you trust.
 
 ## Privacy
 
-**Sent to Gemini in the cloud:** her words after redaction, device names (the
-review card says so), and, only when she points at something, one cropped
+**Sent to Gemini in the cloud:** your words after redaction, device names (the
+review card says so), and, only when you point at something, one cropped
 camera frame. Every request carries a limited-use App Check token.
 
 **Never sent:** live video, hand and face landmarks (computed in the browser),
@@ -183,7 +191,7 @@ device IDs (they become "Device N"), device network addresses, the lamp bridge
 token. People's names, phone numbers and emails are swapped for tokens by fixed
 rules before anything leaves
 ([src/canvas/aiTurn.ts](src/canvas/aiTurn.ts), [src/ai/redact.ts](src/ai/redact.ts)).
-Nano gets her words unredacted, because they stay on the laptop.
+Nano gets your words unredacted, because they stay on the laptop.
 
 **The counter.** "N B sent to cloud" counts the bytes of every Gemini request
 this laptop's canvas makes, measured on the real request, and each review shows
@@ -213,7 +221,7 @@ stand), a Nothing phone (Android), a WiZ bulb and Spotify Premium.
 | Point to connect the lamp | iPhone camera, 28 Nov: "Recognised: smart bulb · this crop went to Gemini · 35.9 KB" |
 | iPhone on-device model | The builder's iPhone during the 28 and 29 Nov shoot; the app showed "Apple · on device" |
 | Devices board | Laptop with the real lamp, stand and phones, 28 Nov |
-| Build the dashboard | Laptop, 29 Nov: Nano draft, Gemini 8.6 KB, approved; then lamp, stand and Spotify controlled from the tiles |
+| Build the dashboard | Laptop, 29 Nov: Nano draft at 0 B, Gemini 8.0 KB on the receipt, approved; then lamp, stand and Spotify controlled from the tiles |
 | Four-finger move to a phone | Laptop to the Nothing phone, 29 Nov |
 | Floor plan, add a study, 3D | Laptop, 29 Nov |
 | Add Kannada | Laptop, 29 Nov |
@@ -261,6 +269,66 @@ npm run wiz-bridge           # optional: a real WiZ bulb on your network; prints
 
 ---
 
+## Platforms
+
+One codebase: the same TypeScript app runs in Chrome and inside Capacitor
+shells on iOS and Android.
+
+### Web (Chrome)
+
+- **Code:** `src/` (entry `src/boot.ts`, canvas in `src/canvas/`, models in
+  `src/ai/hybrid.ts`).
+- **Requires:** desktop Chrome with built-in AI (Gemini Nano) turned on for the
+  on-device step. Any current Chrome works with Gemini only.
+- **Run:** `npm run dev`, then http://localhost:5173/canvas.html. Build with
+  `npm run build`. Hosted at https://mendcraft.web.app.
+- **AI:** Gemini Nano on device and Gemini in the cloud, both via Firebase AI
+  Logic.
+
+### iOS
+
+- **Code:** the web app plus Swift plugins in `ios-src/` (Apple model, DockKit
+  gimbal and others). The Xcode project in `ios/App` is generated, not
+  committed; see [ios/README.md](ios/README.md).
+- **Requires:** a Mac with Xcode, and an iPhone with Apple Intelligence on
+  iOS 26 or later for the on-device model (older iOS runs without it).
+- **Run:**
+  ```bash
+  npm run build
+  npm run ios:setup    # scripts/ios-setup.mjs: adds/syncs the iOS project and copies ios-src/
+  npx cap open ios     # pick your signing team, then Run on the iPhone
+  ```
+- **AI:** Apple's on-device model locally (called directly, not through
+  Firebase AI Logic) and Gemini via Firebase AI Logic from the same web code.
+  Devpost confirmed on 24 Nov 2026 that this combination is allowed.
+
+### Android
+
+- **Code:** the web app in the Capacitor project in `android/` (Java plugins in
+  `android/app/src/main/java/app/mendcraft/relay/`).
+- **Requires:** Android 8.0 or later (minSdk 26) and Android Studio to build.
+- **Run:**
+  ```bash
+  npm run build
+  npx cap sync android
+  npx cap open android   # then Run on the phone
+  ```
+- **AI:** no model generates on the phone; the app only checks ML Kit's
+  Gemini Nano status. Local steps use fixed rules, and Gemini runs via
+  Firebase AI Logic from the same web code.
+
+---
+
+## Limitations
+
+- Not tested with users yet.
+- Gemini-written connectors cover the WiZ lamp only so far.
+- Nano needs desktop Chrome with the built-in AI flag; without it Gemini does
+  those steps and the app says so.
+- Real devices need the local WiZ bridge and Spotify Premium.
+
+---
+
 ## Prior work
 
 None. The first commit is from 12 Nov 2026, and everything was built during the
@@ -275,7 +343,7 @@ hackathon. The only starting point was the `create-vite` vanilla-ts starter
 | @mediapipe/tasks-vision | Apache-2.0 | Hand and face landmarks (on device) |
 | three, three-bvh-csg | MIT | 3D floor plan |
 | zod | MIT | Schema checks |
-| qrcode | MIT | Pairing codes |
+| qrcode | MIT | QR pairing in the legacy panel |
 | @capacitor/* | MIT | Android and iOS shells |
 | vite, vitest, happy-dom | MIT | Build and tests |
 | typescript, puppeteer-core, fake-indexeddb | Apache-2.0 | Type check, e2e, tests |
