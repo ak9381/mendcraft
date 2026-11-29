@@ -141,8 +141,28 @@ describe('four-finger send on the canvas', () => {
     let t = 1000;
     for (let i = 0; i <= 14; i++, t += 33) g!.presence([g!.hand('four', 'R', { at: { x: 0.5, y: 0.7 } })], t);
     for (let i = 0; i <= 10; i++, t += 33) g!.presence([g!.hand('four', 'R', { at: { x: 0.5 + 0.02 * i, y: 0.7 } })], t);
+    // Asked first: nothing moves until Yes.
+    await vi.waitFor(() => expect(root.querySelector('.mc-ask-backdrop')?.hasAttribute('hidden')).toBe(false));
+    expect(root.querySelector('.mc-ask-question')?.textContent).toMatch(/^Move .+ to the (Nothing phone|iPhone)\?$/);
+    expect(h.frames().find((f) => f.id === 'f1')?.away).toBeFalsy();
+    root.querySelector<HTMLButtonElement>('.mc-ask-yes')!.click();
     await vi.waitFor(() => expect(h.frames().find((f) => f.id === 'f1')?.away).toBe(target));
     expect(h.sharedBoards().has('f1')).toBe(true);
+  }, 45000);
+
+  it('No keeps the board here', async () => {
+    const h = await laptop();
+    type G = { show(on: boolean): void; hand(shape: string, side: 'L' | 'R', o?: { at?: { x: number; y: number } }): unknown; presence(hands: unknown[], now: number): void };
+    const g = (window as unknown as { __mcGestures?: G }).__mcGestures!;
+    g.show(true);
+    let t = 1000;
+    for (let i = 0; i <= 14; i++, t += 33) g.presence([g.hand('four', 'R', { at: { x: 0.5, y: 0.7 } })], t);
+    for (let i = 0; i <= 10; i++, t += 33) g.presence([g.hand('four', 'R', { at: { x: 0.5 + 0.02 * i, y: 0.7 } })], t);
+    await vi.waitFor(() => expect(root.querySelector('.mc-ask-backdrop')?.hasAttribute('hidden')).toBe(false));
+    root.querySelector<HTMLButtonElement>('.mc-ask-no')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(h.frames().find((f) => f.id === 'f1')?.away).toBeFalsy();
+    expect(root.querySelector('.mc-ask-backdrop')?.hasAttribute('hidden')).toBe(true);
   }, 45000);
 });
 

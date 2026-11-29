@@ -69,3 +69,8 @@ export function palmX(lm: readonly { x: number }[]): number {
   const idx = [0, 5, 9, 13, 17];
   return idx.reduce((s, i) => s + (lm[i]?.x ?? 0), 0) / idx.length;
 }
+
+/** The four-finger send asks before it moves anything. */
+export const FOUR_SEND_YES = 'Yes, move it';
+export const FOUR_SEND_NO = 'No';
+export const fourSendQuestion = (title: string, phone: string): string => `Move ${title} to the ${phone}?`;

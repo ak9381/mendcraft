@@ -43,7 +43,7 @@ import { startPhoneJoin } from './phoneJoin';
 import { dispatchRelayCommand } from './relayCommands';
 import { applySendGlow, flagArrived, flashSent, sendGlowView, type BoardSendMark, type GlowFrame } from './boardGlow';
 import { classifyHandShape, stampedShape } from './handShape';
-import { createFourSend, palmX, type FourSide } from './fourSend';
+import { createFourSend, FOUR_SEND_NO, FOUR_SEND_YES, fourSendQuestion, palmX, type FourSide } from './fourSend';
 import { boardSendLine, coercePinIds, PHONE_NAME, createBoardEdgeTransferController, createEdgeTransferController, createSentBoardMemo, pairedEdgeLayout, PINS_KEY } from './edgeTransfer';
 import { parseTransfer, removeTileFromPlan, tileFromPhone, type TileTransfer } from './tileTransfer';
 import { createAskOrigins } from './askOrigin';
@@ -5271,7 +5271,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
    *  drag events are ignored until the fist opens. */
   let fourSentFrame: string | null = null;
   function fourSendFrame(hands: readonly (readonly CropPt[])[], now: number): void {
-    if (phoneShell || !gestures?.isActive() || handRouter.locked() || reviewBusy()) { fourSend.reset(); return; }
+    if (phoneShell || !gestures?.isActive() || handRouter.locked() || reviewBusy() || askCard?.isOpen()) { fourSend.reset(); return; }
     const reads = hands.filter((h) => h && h.length >= 21).map((h) => ({
       four: stampedShape(h) === 'open' && classifyHandShape(h, (h as { label?: string }).label, handRouter.faceX(), { mirrored: true, cameraAspect: handCameraAspect }).four === true,
       x: palmX(h),
@@ -5293,10 +5293,23 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
       if (f) reg.setRect(dragging, { ...f.rect, x: from.x, y: from.y });
       fourSentFrame = dragging;
     }
-    // The edge on that side flashes as the board goes.
-    setEdgeGlow(r.side, 1);
-    setTimeout(() => setEdgeGlow(null, 0), 450);
-    if (commitBoardSend(id, surfaces[id]!, edgeLayout()[r.side]!)) sentOtherwise.add(id);
+    // Asked first (a sweep can be an accident): "Move Board 1 to the Nothing
+    // phone?" Yes / No, thumbs up / down. Nothing moves until yes.
+    const title = reg.get(id)?.title ?? 'this board';
+    const go = (): void => {
+      const again = sendSide(side);
+      if ('why' in again) { say(again.why); return; }
+      if (!surfaces[id] || reg.get(id)?.away) return;
+      // The edge on that side flashes as the board goes.
+      setEdgeGlow(again.side, 1);
+      setTimeout(() => setEdgeGlow(null, 0), 450);
+      if (commitBoardSend(id, surfaces[id]!, edgeLayout()[again.side]!)) sentOtherwise.add(id);
+    };
+    if (!askCard) { go(); return; }
+    askCard.showChoices(fourSendQuestion(title, PHONE_NAME[edgeLayout()[r.side]!]), [FOUR_SEND_YES], FOUR_SEND_NO, (i) => {
+      askCard?.hide();
+      if (i === 0) go(); else say(`Kept ${title} here.`);
+    });
   }
 
   // Phone shell: hand control from the shared front camera (phoneHands.ts) —
