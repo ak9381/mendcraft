@@ -21,7 +21,7 @@ export interface Turn {
   settle(o: Outcome): boolean;
   outcome(): Outcome | null;
   /** A fixed-phrase route ran for this line (its RouteName). */
-  ranRoute(name: string): void;
+  ranRoute(name: string, o?: { replace?: boolean }): void;
   route(): string | null;
   /** A line was shown while this turn was current. */
   noteSaid(): void;
@@ -51,7 +51,7 @@ export function createTurns(o: { now?: () => number } = {}): Turns {
           id: ++seq, text, parent, startedAt: now(), signal: root.signal,
           live: () => root.live(),
           settle: (o) => root.settle(o), outcome: () => root.outcome(),
-          ranRoute: (n) => root.ranRoute(n), route: () => root.route(),
+          ranRoute: (n, o) => root.ranRoute(n, o), route: () => root.route(),
           noteSaid: () => root.noteSaid(), saidCount: () => root.saidCount(),
         };
         return t;
@@ -64,7 +64,7 @@ export function createTurns(o: { now?: () => number } = {}): Turns {
         live: () => cur === t && !ctl.signal.aborted,
         settle(o) { if (st.outcome) return false; st.outcome = o; return true; },
         outcome: () => st.outcome,
-        ranRoute(n) { if (!st.route) st.route = n; },
+        ranRoute(n, o) { if (!st.route || o?.replace) st.route = n; },
         route: () => st.route,
         noteSaid() { st.said++; },
         saidCount: () => st.said,

@@ -117,6 +117,9 @@
 .mc-empty-talk-caption { margin: 0; font-size: 15px; color: var(--text-dim); min-height: 1.2em; }
 .mc-empty-talk-caption.is-error { color: #8B2E2E; }
 .mc-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+/* Every tile in a row gets an equal share (a device tile has no width of its
+   own: in a card it shrank to 0 and the lamp and speaker drew on top of each other). */
+mc-row > * { flex: 1 1 280px; min-width: 0; }
 .mc-ghost { position: absolute; inset: 0; padding: 20px; background: var(--panel); border-radius: 0 0 18px 18px; z-index: 4; display: grid; align-content: start; gap: 12px; pointer-events: none; }
 .mc-ghost-title { margin: 0; font-size: 28px; font-weight: 650; color: var(--accent); opacity: 0.85; }
 .mc-ghost-tile { border: 2px dashed var(--accent); border-radius: 16px; min-height: 120px; padding: 18px; font-size: 22px;
