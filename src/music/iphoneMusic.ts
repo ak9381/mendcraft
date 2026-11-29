@@ -31,6 +31,12 @@ export const NATIVE_NO_ANSWER_LINE = "Spotify on the iPhone didn't respond. Noth
 /** Laptop: the relayed press got no answer in time. */
 export const IPHONE_NO_ANSWER_LINE = "The iPhone didn't answer. Keep Mendcraft open on the iPhone and try again. Nothing changed.";
 export const IPHONE_NOT_PAIRED_LINE = "The iPhone isn't paired right now. Pair it again, then try. Nothing changed.";
+/** iPhone: its player isn't connected and no laptop is linked to play instead. */
+export const LAPTOP_LINK_LINE = 'Connect the laptop to control music. Nothing played.';
+/** iPhone: the laptop got the press but did not answer in time. */
+export const LAPTOP_NO_ANSWER_LINE = "The laptop didn't answer. Check that Mendcraft is open on the laptop. Nothing changed.";
+/** Laptop: a phone's press, but the laptop has no Spotify speaker. */
+export const LAPTOP_NO_SPEAKER_LINE = "Spotify isn't connected on the laptop. Connect it there, then try again. Nothing played.";
 /** "play <words>": App Remote cannot search, so it resumes what Spotify had. */
 export const NO_SEARCH_NOTE = "The iPhone player can't search yet, so it resumed what Spotify had.";
 /** How long the laptop waits for the iPhone's reply: under the device
@@ -69,7 +75,7 @@ const done = (s: NativeMusicState, line?: string): MusicResult => ({ ok: true, c
 
 /** Run one press on the iPhone's plugin (null = not in this build). Never
  *  throws: every failure comes back as ok:false with the line to say. */
-export async function runMusicOnPlugin(plugin: NativeSpotifyPlugin | null, ask: MusicAsk, clientId: string | null): Promise<MusicResult> {
+export async function runMusicOnPlugin(plugin: NativeSpotifyPlugin | null, ask: MusicAsk, clientId: string | null, opts: { connect?: boolean } = {}): Promise<MusicResult> {
   if (!plugin) return fail(NATIVE_MISSING_LINE);
   let st: NativeMusicState;
   try { st = coerceNativeState(await plugin.state()); } catch { return fail(NATIVE_MISSING_LINE); }
@@ -84,12 +90,19 @@ export async function runMusicOnPlugin(plugin: NativeSpotifyPlugin | null, ask: 
     } catch { return fail(NATIVE_NO_ANSWER_LINE, st); }
   }
   if (!st.connected) {
+    // A press never signs in: that jumps to Spotify (and drops the camera).
+    if (!opts.connect) return fail(NATIVE_NOT_CONNECTED_LINE, st);
     if (!clientId) return fail(NO_CLIENT_ID_LINE, st);
     let c: NativeMusicState;
     try { c = coerceNativeState(await plugin.connect({ clientId })); } catch { return fail(NATIVE_NOT_CONNECTED_LINE, st); }
     if (!c.connected) {
       if (c.error && /not installed/i.test(c.error)) return fail(NO_SPOTIFY_APP_LINE, c);
-      if (c.authorizing) return fail(NATIVE_CONNECTING_LINE, c);
+      if (c.authorizing) {
+        // A second trip to Spotify that still brought no token: say what came back.
+        const d = c as NativeMusicState & { callback?: string; lastError?: string; hasToken?: boolean };
+        const seen = d.callback && d.callback !== 'none' ? ` (last reply from Spotify: ${d.callback}${d.lastError ? `; ${d.lastError}` : ''})` : d.lastError ? ` (${d.lastError})` : ' (no reply from Spotify reached Mendcraft yet)';
+        return fail(`${NATIVE_CONNECTING_LINE}${seen}`, c);
+      }
       return fail(c.error ? `Spotify on the iPhone didn't connect: ${c.error}. Nothing played.` : NATIVE_NOT_CONNECTED_LINE, c);
     }
     st = c;
@@ -118,7 +131,7 @@ export function musicPatch(r: MusicResult): Partial<DeviceState> {
     playing: r.playing,
     trackTitle: r.track,
     source: 'spotify',
-    playingOn: r.connected ? IPHONE_PLAYER_NAME : '',
+    playingOn: r.on ?? (r.connected ? IPHONE_PLAYER_NAME : ''),
     sim: false,
     ...(r.volume !== undefined ? { volume: r.volume } : {}),
   };
@@ -145,7 +158,7 @@ export function createNativeMusicConnector(deps: NativeMusicConnectorDeps): Devi
       const ask = musicAskFor(intent);
       if (!ask) return deps.inner.run(intent);
       const r = await deps.exec(ask);
-      if (deps.status) { deps.status.spotify = r.connected; deps.status.target = r.connected ? IPHONE_PLAYER_NAME : ''; }
+      if (deps.status) { deps.status.spotify = r.connected; deps.status.target = r.connected ? (r.on ?? IPHONE_PLAYER_NAME) : ''; }
       if (!r.ok) {
         const line = r.line || NATIVE_NO_ANSWER_LINE;
         deps.say(line);
@@ -157,32 +170,44 @@ export function createNativeMusicConnector(deps: NativeMusicConnectorDeps): Devi
   };
 }
 
+/** A press on the wire, before the sender stamps its session. */
+export type OutgoingPress = { id: string; op: MusicOp; volume?: number; uri?: string; query?: string };
 export interface MusicRelayDeps {
-  /** Publish the press to the paired iPhone; false = not sent (not paired). */
-  send(press: Omit<MusicPress, 'sid'>): Promise<boolean>;
+  /** Publish the press to the other side; false = not sent (no link). */
+  send(press: OutgoingPress): Promise<boolean>;
   newId(): string;
   timeoutMs?: number;
+  /** Lines for "not sent" / "no answer" (defaults: laptop → iPhone). */
+  notSentLine?: string;
+  noAnswerLine?: string;
+  /** Carry "play <words>" to the other side (the laptop can search; the
+   *  iPhone player cannot, so laptop → iPhone leaves it off and says so). */
+  carryQuery?: boolean;
 }
 
-/** Laptop: presses out over the relay, the iPhone's replies matched back by id. */
+/** Presses out over the relay, the other side's answers matched back by id
+ *  (laptop → iPhone 'musicPress'/'musicReply', iPhone → laptop
+ *  'musicAsk'/'musicAnswer'). */
 export function createMusicRelayClient(deps: MusicRelayDeps) {
   const pending = new Map<string, { resolve(r: MusicResult): void; timer: ReturnType<typeof setTimeout> }>();
   return {
     request(ask: MusicAsk): Promise<MusicResult> {
       const id = deps.newId();
-      const press: Omit<MusicPress, 'sid'> = { id, op: ask.op, ...(ask.volume !== undefined ? { volume: ask.volume } : {}), ...(ask.uri ? { uri: ask.uri } : {}) };
+      const carry = !!deps.carryQuery && !!ask.query;
+      const press: OutgoingPress = { id, op: ask.op, ...(ask.volume !== undefined ? { volume: ask.volume } : {}), ...(ask.uri ? { uri: ask.uri } : {}), ...(carry ? { query: ask.query } : {}) };
+      const notSent = deps.notSentLine ?? IPHONE_NOT_PAIRED_LINE;
       return new Promise<MusicResult>((resolve) => {
-        const timer = setTimeout(() => { pending.delete(id); resolve(fail(IPHONE_NO_ANSWER_LINE)); }, deps.timeoutMs ?? MUSIC_REPLY_MS);
+        const timer = setTimeout(() => { pending.delete(id); resolve(fail(deps.noAnswerLine ?? IPHONE_NO_ANSWER_LINE)); }, deps.timeoutMs ?? MUSIC_REPLY_MS);
         pending.set(id, { resolve, timer });
         deps.send(press).then((sent) => {
           if (sent) return;
-          clearTimeout(timer); pending.delete(id); resolve(fail(IPHONE_NOT_PAIRED_LINE));
-        }, () => { clearTimeout(timer); pending.delete(id); resolve(fail(IPHONE_NOT_PAIRED_LINE)); });
-      }).then((r) => (ask.query && r.ok && r.line && !r.line.startsWith(NO_SEARCH_NOTE) ? { ...r, line: `${NO_SEARCH_NOTE} ${r.line}` } : r));
+          clearTimeout(timer); pending.delete(id); resolve(fail(notSent));
+        }, () => { clearTimeout(timer); pending.delete(id); resolve(fail(notSent)); });
+      }).then((r) => (ask.query && !carry && r.ok && r.line && !r.line.startsWith(NO_SEARCH_NOTE) ? { ...r, line: `${NO_SEARCH_NOTE} ${r.line}` } : r));
     },
     /** A phone 'musicReply' (cmd.text). True when it answered a press of ours. */
-    handleReply(text: string): boolean {
-      const r = parseMusicReply(text);
+    handleReply(text: string | MusicReply): boolean {
+      const r = typeof text === 'string' ? parseMusicReply(text) : text;
       const wait = r ? pending.get(r.id) : undefined;
       if (!r || !wait) return false;
       clearTimeout(wait.timer);
@@ -208,10 +233,60 @@ export type IphoneMusicState = 'ready' | 'off';
 export function coerceIphoneMusic(v: unknown): IphoneMusicState | null {
   return v === 'ready' || v === 'off' ? v : null;
 }
-/** Laptop: send speaker presses to the iPhone? Whenever the paired iPhone has
- *  the player, connected or not: the iPhone is the player (it plays to the
- *  speaker on its Bluetooth) and connects on the first press. The laptop's
- *  own Spotify sign-in is only used when no iPhone player is there. */
+/** Laptop: send speaker presses to the iPhone? Only while the paired iPhone's
+ *  App Remote player is CONNECTED ('ready'). Not connected ('off'): never,
+ *  even when the laptop has no sign-in of its own — getting it connected
+ *  means a sign-in that jumps the iPhone to Spotify (dropping its camera),
+ *  and Spotify's App Remote sign-in currently fails anyway; a press must
+ *  never do that. The laptop's Web API sees the iPhone as a Spotify device
+ *  while Spotify plays there, and its device pick prefers it. */
 export function routeToIphone(music: IphoneMusicState | null, paired: boolean, _laptopSpotify: boolean): boolean {
-  return paired && !!music;
+  return paired && music === 'ready';
+}
+
+/** iPhone: one speaker press. Its own player when that is connected; otherwise
+ *  the laptop plays it (its Spotify Web API sign-in, over the relay). Never
+ *  signs in to Spotify here. */
+export async function phoneMusicExec(plugin: NativeSpotifyPlugin | null, ask: MusicAsk, toLaptop: (ask: MusicAsk) => Promise<MusicResult>): Promise<MusicResult> {
+  if (plugin) {
+    let connected = false;
+    try { connected = coerceNativeState(await plugin.state()).connected; } catch { /* not connected */ }
+    if (connected) return runMusicOnPlugin(plugin, ask, null);
+  }
+  return toLaptop(ask);
+}
+
+/** The device intent a phone's press asks the laptop's speaker for (null: 'state'). */
+export function intentForAsk(ask: MusicAsk, deviceId: string): DeviceIntent | null {
+  if (ask.op === 'play') return { deviceId, playing: true, ...(ask.query ? { query: ask.query } : {}) };
+  if (ask.op === 'pause') return { deviceId, playing: false };
+  if (ask.op === 'next') return { deviceId, next: true };
+  if (ask.op === 'previous') return { deviceId, previous: true };
+  if (ask.op === 'volume' && ask.volume !== undefined) return { deviceId, volume: ask.volume };
+  return null;
+}
+
+export interface PhoneAskDeps {
+  /** The laptop's speaker device id, or null when it has none (no sign-in). */
+  speakerId(): string | null;
+  /** The laptop's own device lane (actQueue.act): the tile and rows follow. */
+  act(intent: DeviceIntent): Promise<DeviceState>;
+  /** The speaker's state now (after a fresh volume read for 'state'). */
+  read(id: string): Promise<DeviceState | undefined>;
+  where(): MusicWhere;
+}
+
+/** Laptop: run a phone's press on its own speaker and say what came of it. */
+export async function answerPhoneMusicAsk(ask: MusicAsk, deps: PhoneAskDeps): Promise<MusicResult> {
+  const id = deps.speakerId();
+  if (!id) return fail(LAPTOP_NO_SPEAKER_LINE);
+  const intent = intentForAsk(ask, id);
+  let st: DeviceState | undefined;
+  try { st = intent ? await deps.act(intent) : await deps.read(id); } catch { st = undefined; }
+  if (!st) return fail(LAPTOP_NO_ANSWER_LINE);
+  const where = deps.where();
+  const base = { connected: where.spotify, playing: !!st.playing, track: st.trackTitle ?? '', artist: '', ...(typeof st.volume === 'number' ? { volume: st.volume } : {}), ...(st.playingOn || where.target ? { on: st.playingOn || where.target } : {}) };
+  if (st.error) return { ok: false, ...base, line: st.error };
+  const line = ask.op === 'play' && st.playing ? `${st.trackTitle ? `Playing ${st.trackTitle}` : 'Playing'} on ${st.playingOn || where.target || 'Spotify'} via Spotify.` : undefined;
+  return { ok: true, ...base, ...(line ? { line } : {}) };
 }

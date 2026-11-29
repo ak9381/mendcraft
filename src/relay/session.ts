@@ -13,6 +13,7 @@ import {
   parsePing,
   parseAttention,
   parseMusicPress,
+  parseMusicReply,
   isAttentionWho,
   ATTENTION_MIN_GAP_MS,
   type AttentionWho,
@@ -24,6 +25,7 @@ import {
   generateRoomToken,
   generatePairCode,
   type MusicPress,
+  type MusicReply,
   type MusicStatus,
   type PairState,
   type RandomBytes,
@@ -108,6 +110,9 @@ export interface HostSession extends SessionBase {
    *  paired or malformed, true once published. The reply comes back as a
    *  phone 'musicReply' command through onCommand. */
   sendMusicPress(press: Omit<MusicPress, 'sid'>): Promise<boolean>;
+  /** The answer to a paired iPhone's 'musicAsk' (validated). False when not
+   *  paired or malformed, true once published. */
+  sendMusicAnswer(answer: MusicReply): Promise<boolean>;
 }
 
 /** Read-only-ish /control dashboard view: it reads snapshots, and can REQUEST a run
@@ -155,6 +160,8 @@ export interface GuestSession extends SessionBase {
   /** The host relayed a speaker press for this iPhone's player (validated,
    *  and only from the host session this phone knows). */
   onMusicPress?(cb: (press: MusicPress) => void): void;
+  /** The laptop answered one of this phone's 'musicAsk' presses (validated). */
+  onMusicAnswer?(cb: (answer: MusicReply) => void): void;
 }
 
 /** Messages held while a session does not yet know its own start time. */
@@ -564,6 +571,13 @@ export async function createHostSession(
       await transport.publish(token, { v: 1, from: 'host', type: 'cmd', cmd: { kind: 'musicPress', text } });
       return true;
     },
+    sendMusicAnswer: async (answer) => {
+      if (core.state !== 'paired') return false;
+      const text = JSON.stringify(answer);
+      if (!parseMusicReply(text)) return false;
+      await transport.publish(token, { v: 1, from: 'host', type: 'cmd', cmd: { kind: 'musicAnswer', text } });
+      return true;
+    },
     publishState,
     admitMore: async () => {
       if (core.isClosed()) return;
@@ -607,6 +621,7 @@ export async function createGuestSession(
   let cueCb: ((kind: GimbalCueKind) => void) | null = null;
   let modeCb: ((mode: GimbalModeKind) => void) | null = null;
   let musicPressCb: ((press: MusicPress) => void) | null = null;
+  let musicAnswerCb: ((answer: MusicReply) => void) | null = null;
   // The receiver enforces its own gap (1.5 s, jitter-tolerant), whatever the sender does.
   const cueLimiter = createCueLimiter(GIMBAL_CUE_RECEIVE_GAP_MS, opts.now);
   // The phone gates modes too (same 1 s gap, repeats dropped), whatever the sender does.
@@ -675,6 +690,9 @@ export async function createGuestSession(
       // replayed from an earlier session).
       const press = parseMusicPress(msg.cmd.text);
       if (press && hostSid && press.sid === hostSid) musicPressCb?.(press);
+    } else if (msg.type === 'cmd' && msg.from === 'host' && msg.cmd.kind === 'musicAnswer') {
+      const answer = parseMusicReply(msg.cmd.text);
+      if (answer) musicAnswerCb?.(answer);
     } else if (msg.type === 'privacyReply') {
       const wait = pending.get(msg.reply.jobId);
       if (wait) {
@@ -721,6 +739,9 @@ export async function createGuestSession(
     },
     onMusicPress: (cb) => {
       musicPressCb = cb;
+    },
+    onMusicAnswer: (cb) => {
+      musicAnswerCb = cb;
     },
     onWhoIsThere: (cb) => {
       whoCb = cb;

@@ -53,8 +53,8 @@ import { deviceStateAnswer } from './deviceStateAnswer';
 import { clearHostToken, loadHostToken, loadLayout, openCodeStore, saveHostToken, saveLayout } from '../relay/pairingStore';
 import { buildControlSnapshot } from '../relay/controlSnapshot';
 import type { HostSession } from '../relay/session';
-import type { GimbalCueKind, GimbalModeKind, MusicPress } from '../relay/protocol';
-import { answerMusicPress, coerceIphoneMusic, createMusicRelayClient, createNativeMusicConnector, musicPatch, routeToIphone, runMusicOnPlugin, type IphoneMusicState, type MusicAsk, type MusicResult } from '../music/iphoneMusic';
+import { parseMusicAsk, type GimbalCueKind, type GimbalModeKind, type MusicPress, type MusicReply } from '../relay/protocol';
+import { answerMusicPress, answerPhoneMusicAsk, coerceIphoneMusic, createMusicRelayClient, createNativeMusicConnector, LAPTOP_LINK_LINE, LAPTOP_NO_ANSWER_LINE, musicPatch, phoneMusicExec, routeToIphone, runMusicOnPlugin, type IphoneMusicState, type MusicAsk, type MusicResult } from '../music/iphoneMusic';
 import { coerceNativeState, getNativeSpotify } from '../music/nativeSpotify';
 import { GIMBAL_MODE_WORDS, GIMBAL_NO_PHONE, GIMBAL_TILE_LABEL, gimbalPress, gimbalTileState, planHasGimbal } from './gimbalTile';
 import { createCanvasInputs } from './canvasInputs';
@@ -1919,7 +1919,39 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     const plugin = getNativeSpotify();
     return runMusicOnPlugin(plugin, ask, readClientId()).then((r) => { if (plugin) noteNativeMusic(r); return r; });
   }
-  const execMusic = (ask: MusicAsk): Promise<MusicResult> => (iosMusicHere ? runNativeMusic(ask) : musicRelay.request(ask));
+  /** iPhone: the laptop link its presses ride when its own player isn't
+   *  connected (set by the phone shell's guest session). */
+  let musicLink: { send(text: string): Promise<void>; sid(): string | null } | null = null;
+  const laptopRelay = createMusicRelayClient({
+    send: async (p) => {
+      const sid = musicLink?.sid();
+      if (!musicLink || !sid) return false;
+      await musicLink.send(JSON.stringify({ ...p, sid }));
+      return true;
+    },
+    newId: () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+    notSentLine: LAPTOP_LINK_LINE,
+    noAnswerLine: LAPTOP_NO_ANSWER_LINE,
+    carryQuery: true,
+    timeoutMs: 9500,
+  });
+  // iPhone: its own player only when connected (a press never signs in);
+  // otherwise the laptop plays it. Laptop: the paired iPhone's player.
+  const execMusic = (ask: MusicAsk): Promise<MusicResult> => (iosMusicHere ? phoneMusicExec(getNativeSpotify(), ask, (a) => laptopRelay.request(a)) : musicRelay.request(ask));
+  /** Laptop: a speaker press from the paired iPhone's tile ('musicAsk'), run
+   *  on this speaker through the same device lane as its own tile. Only from
+   *  this session, only while an iPhone is paired; only music intents. */
+  function onPhoneMusicAsk(text: string): void {
+    const ask = parseMusicAsk(text);
+    if (!ask || !hostSession || ask.sid !== hostSession.sid || !iphonePaired()) return;
+    const session = hostSession;
+    void answerPhoneMusicAsk(ask, {
+      speakerId: () => (store.get(SPOTIFY_SPEAKER_ID) && spotifyConnected() ? SPOTIFY_SPEAKER_ID : null),
+      act: (intent) => actQueue.act(intent),
+      read: async (id) => { await readSpeakerVolume(id); return store.get(id); },
+      where: () => musicWhere,
+    }).then((r) => session.sendMusicAnswer({ id: ask.id, ...r })).catch(() => undefined);
+  }
   const defaultConnector = opts.sim ? lampConnector : createNativeMusicConnector({
     inner: spotifyWebConnector,
     route: musicToIphone,
@@ -4556,6 +4588,8 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         if (cmd.kind === 'pointResult') { onIphonePointResult(cmd.text ?? ''); return; }
         // The iPhone player's answer to a relayed speaker press (matched by id).
         if (cmd.kind === 'musicReply') { musicRelay.handleReply(cmd.text ?? ''); return; }
+        if (cmd.kind === 'musicAsk') { onPhoneMusicAsk(cmd.text ?? ''); return; }
+        if (cmd.kind === 'musicAnswer') return; // host → phone only
         if (cmd.kind === 'musicPress') return; // host → phone only (a phone's musicPress never runs here)
         if (cmd.kind === 'sensePoint' || cmd.kind === 'gimbalCue' || cmd.kind === 'gimbalMode') return; // host → phone only
         dispatchRelayCommand(cmd, {
@@ -7729,6 +7763,10 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     setRelayAttention: (src: { get(): { who: string; at: number } | null; probe(): void } | null) => { relayAttention = src; },
     onPhoneSenseChange: (cb: () => void) => { senseSubs.add(cb); return () => { senseSubs.delete(cb); }; },
     /** iPhone: its own Spotify player for the announce ({music}), or null. */
+    /** iPhone: the guest session its speaker presses ride to the laptop. */
+    setMusicLink: (link: { send(text: string): Promise<void>; sid(): string | null } | null) => { musicLink = link; },
+    /** iPhone: the laptop's answer to one of its presses ('musicAnswer'). */
+    musicAnswer: (answer: MusicReply) => { laptopRelay.handleReply(answer); },
     phoneMusicStatus: (): { music: IphoneMusicState } | null => (iosMusicHere && nativeMusic ? { music: nativeMusic } : null),
     /** iPhone: the laptop relayed a speaker press ('musicPress'): run it on
      *  this iPhone's player, show it on this tile too, answer with the result. */

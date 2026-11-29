@@ -60,5 +60,10 @@ export function coerceNativeState(raw: unknown): NativeMusicState {
   if (typeof o.volume === 'number' && Number.isFinite(o.volume)) s.volume = Math.max(0, Math.min(100, Math.round(o.volume)));
   if (o.authorizing === true) s.authorizing = true;
   if (typeof o.error === 'string' && o.error) s.error = o.error.slice(0, 200);
+  // Diagnosis of the Spotify sign-in round trip (never the token itself).
+  const d = s as NativeMusicState & { callback?: string; lastError?: string; hasToken?: boolean };
+  if (typeof o.callback === 'string') d.callback = o.callback.slice(0, 160);
+  if (typeof o.lastError === 'string' && o.lastError) d.lastError = o.lastError.slice(0, 200);
+  if (typeof o.hasToken === 'boolean') d.hasToken = o.hasToken;
   return s;
 }

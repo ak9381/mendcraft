@@ -5,10 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { createDeviceStore, DeviceError, type DeviceConnector } from '../../src/canvas/deviceActions';
 import {
   answerMusicPress, createMusicRelayClient, createNativeMusicConnector, IPHONE_NO_ANSWER_LINE, musicAskFor,
-  NATIVE_CONNECTING_LINE, NATIVE_MISSING_LINE, NO_SEARCH_NOTE, routeToIphone, runMusicOnPlugin, type MusicAsk,
+  NATIVE_MISSING_LINE, NATIVE_NOT_CONNECTED_LINE, NO_SEARCH_NOTE, routeToIphone, runMusicOnPlugin, type MusicAsk,
+  answerPhoneMusicAsk, LAPTOP_LINK_LINE, phoneMusicExec, IPHONE_PLAYER_NAME,
 } from '../../src/music/iphoneMusic';
+import type { DeviceState } from '../../src/canvas/surfacePlan';
+import { VOLUME_DISALLOWED_NOTICE } from '../../src/canvas/spotifyConnector';
 import { getNativeSpotify, nativeSpotifyAvailable, type NativeMusicState, type NativeSpotifyPlugin } from '../../src/music/nativeSpotify';
-import { parseMusicPress, parseMusicReply, validateCommand, type RandomBytes } from '../../src/relay/protocol';
+import { parseMusicAsk, parseMusicPress, parseMusicReply, validateCommand, type RandomBytes } from '../../src/relay/protocol';
 import { createFakeTransport } from '../../src/relay/transport';
 import { createGuestSession, createHostSession } from '../../src/relay/session';
 
@@ -90,11 +93,12 @@ describe('phone: the speaker connector runs on the iPhone player', () => {
     expect((await runMusicOnPlugin(f.plugin, { op: 'play' }, 'cid')).line).toBe(NATIVE_MISSING_LINE);
   });
 
-  it('not connected: connects with the client id; Spotify opened for the sign-in → says so, nothing claimed', async () => {
+  it('not connected: a press never signs in (no jump to Spotify), nothing claimed', async () => {
     const f = fakePlugin({ connected: false });
     const r = phone(f.plugin, 'the-client');
-    await expect(r.c.run({ deviceId: 'speaker-spotify', playing: true })).rejects.toThrow(NATIVE_CONNECTING_LINE);
-    expect(f.calls).toEqual(['connect:the-client']);
+    await expect(r.c.run({ deviceId: 'speaker-spotify', playing: true })).rejects.toThrow(NATIVE_NOT_CONNECTED_LINE);
+    expect(f.plugin.connect).not.toHaveBeenCalled();
+    expect(f.calls).toEqual([]);
   });
 
   it('a lamp, or a non-music intent on the speaker, never reaches the player', async () => {
@@ -190,8 +194,10 @@ describe('laptop → iPhone over the relay', () => {
     expect(r.iphoneRan).toEqual([]);
     expect(r.web.run).toHaveBeenCalledTimes(1);
     expect(routeToIphone(null, true, true)).toBe(false);
-    expect(routeToIphone('off', true, true)).toBe(true); // the iPhone is the player even when the laptop has its own sign-in
-    expect(routeToIphone('off', true, false)).toBe(true);
+    // Not connected there: never (connecting would jump the iPhone to Spotify).
+    expect(routeToIphone('off', true, true)).toBe(false);
+    expect(routeToIphone('off', true, false)).toBe(false);
+    expect(routeToIphone('ready', false, true)).toBe(false);
   });
 
   it('a press from another host session is ignored by the iPhone', async () => {
@@ -217,5 +223,105 @@ describe('musicAskFor', () => {
     expect(musicAskFor({ deviceId: 's', brightness: 3, on: true })).toBeNull();
     expect(musicAskFor({ deviceId: 's', brightness: 0, playing: false })).toEqual({ op: 'pause' });
     expect(musicAskFor({ deviceId: 's' })).toBeNull();
+  });
+});
+
+describe('laptop: the iPhone reports a player that is not connected', () => {
+  it("'off' → the laptop's own Web API connector plays it, nothing goes to the iPhone", async () => {
+    const web = inner();
+    const sent: MusicAsk[] = [];
+    const c = createNativeMusicConnector({ inner: web, route: () => routeToIphone('off', true, true), exec: async (a) => { sent.push(a); return { ok: true, connected: true, playing: true, track: '', artist: '' }; }, say: () => {} });
+    await c.run({ deviceId: 'speaker-spotify', playing: true });
+    expect(web.run).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('iPhone → laptop: presses without a connected iPhone player', () => {
+  /** A fake laptop: a host session whose speaker lane is a fake Web API store. */
+  async function rig(opts: { laptopSpeaker?: boolean; link?: boolean } = {}) {
+    const tr = createFakeTransport();
+    const host = await createHostSession(tr, seqRandom());
+    const guest = await createGuestSession(tr, host.token);
+    await flush();
+    await guest.ping('n12345');
+    await flush();
+    const laptopActs: unknown[] = [];
+    const web: DeviceConnector = { run: vi.fn(async (i) => { laptopActs.push(i); if (i.volume !== undefined) throw new DeviceError(VOLUME_DISALLOWED_NOTICE); return { playing: i.playing ?? true, trackTitle: 'Laptop Pick', source: 'spotify' as const, playingOn: 'iPhone' }; }) };
+    const laptopStore = createDeviceStore({ 'speaker-spotify': { cls: 'music', on: false, brightness: 0, playing: false, trackTitle: '' } }, web, () => {}, () => null);
+    const where = { spotify: true, target: 'iPhone' };
+    host.onCommand((cmd) => {
+      if (cmd.kind !== 'musicAsk') return;
+      const ask = parseMusicAsk(cmd.text)!;
+      if (ask.sid !== host.sid) return;
+      void answerPhoneMusicAsk(ask, {
+        speakerId: () => (opts.laptopSpeaker === false ? null : 'speaker-spotify'),
+        act: (intent) => laptopStore.act(intent),
+        read: async (id) => laptopStore.get(id) as DeviceState,
+        where: () => where,
+      }).then((r) => host.sendMusicAnswer({ id: ask.id, ...r }));
+    });
+    let n = 0;
+    const toLaptop = createMusicRelayClient({
+      send: async (p) => {
+        const sid = guest.hostSid();
+        if (opts.link === false || !sid) return false;
+        await guest.sendCommand({ kind: 'musicAsk', text: JSON.stringify({ ...p, sid }) });
+        return true;
+      },
+      newId: () => `ask${++n}xx`, notSentLine: LAPTOP_LINK_LINE, carryQuery: true, timeoutMs: 200,
+    });
+    guest.onMusicAnswer!((a) => { toLaptop.handleReply(a); });
+    const f = fakePlugin({ connected: false });
+    const said: string[] = [];
+    const phoneInner = inner();
+    const c = createNativeMusicConnector({ inner: phoneInner, route: () => true, exec: (a) => phoneMusicExec(f.plugin, a, (x) => toLaptop.request(x)), say: (t) => { said.push(t); } });
+    const phoneStore = createDeviceStore({ 'speaker-spotify': { cls: 'music', on: false, brightness: 0, playing: false, trackTitle: '' } }, c, () => {}, () => null);
+    return { phoneStore, laptopStore, laptopActs, f, said, phoneInner };
+  }
+
+  it('relayed to the laptop, which plays it on its own speaker lane; the phone tile shows the reply; never connect()', async () => {
+    const r = await rig();
+    await r.phoneStore.act({ deviceId: 'speaker-spotify', playing: true });
+    expect(r.laptopActs).toMatchObject([{ deviceId: 'speaker-spotify', playing: true }]);
+    expect(r.laptopStore.get('speaker-spotify')).toMatchObject({ playing: true, trackTitle: 'Laptop Pick' });
+    expect(r.phoneStore.get('speaker-spotify')).toMatchObject({ playing: true, trackTitle: 'Laptop Pick', playingOn: IPHONE_PLAYER_NAME, error: '' });
+    expect(r.said).toEqual(['Playing Laptop Pick on iPhone via Spotify.']);
+    expect(r.f.plugin.connect).not.toHaveBeenCalled();
+  });
+
+  it('"play <words>" is carried for the laptop to search', async () => {
+    const r = await rig();
+    await r.phoneStore.act({ deviceId: 'speaker-spotify', playing: true, query: 'kind of blue' });
+    expect(r.laptopActs).toMatchObject([{ playing: true, query: 'kind of blue' }]);
+  });
+
+  it('non-music intents are not relayed', async () => {
+    const r = await rig();
+    await r.phoneStore.act({ deviceId: 'speaker-spotify', on: true });
+    await flush();
+    expect(r.laptopActs).toEqual([]);
+    expect(r.phoneInner.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('no laptop link: the honest line, nothing played', async () => {
+    const r = await rig({ link: false });
+    await r.phoneStore.act({ deviceId: 'speaker-spotify', playing: true });
+    expect(r.phoneStore.get('speaker-spotify')).toMatchObject({ playing: false, error: LAPTOP_LINK_LINE });
+    expect(LAPTOP_LINK_LINE).toBe('Connect the laptop to control music. Nothing played.');
+  });
+
+  it("volume: the laptop's Spotify refuses it on the iPhone, and the phone tile says to use the speaker's own volume", async () => {
+    const r = await rig();
+    await r.phoneStore.act({ deviceId: 'speaker-spotify', volume: 30 });
+    expect(r.phoneStore.get('speaker-spotify')).toMatchObject({ error: VOLUME_DISALLOWED_NOTICE });
+    expect(r.f.calls).toEqual([]);
+  });
+
+  it('musicAsk is validated', () => {
+    expect(parseMusicAsk(JSON.stringify({ id: 'ask1xx', sid: 'host1234', op: 'play', query: 'jazz' }))).toEqual({ id: 'ask1xx', sid: 'host1234', op: 'play', query: 'jazz' });
+    expect(parseMusicAsk(JSON.stringify({ id: 'ask1xx', sid: 'host1234', op: 'pause', query: 'jazz' }))).toBeNull();
+    expect(parseMusicAsk(JSON.stringify({ id: 'ask1xx', op: 'play' }))).toBeNull();
+    expect(validateCommand({ kind: 'musicAsk', text: JSON.stringify({ id: 'ask1xx', sid: 'host1234', op: 'shuffle' }) })).toBeNull();
   });
 });

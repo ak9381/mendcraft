@@ -225,10 +225,17 @@ export type RelayRole = 'host' | 'phone' | 'control';
 //     spotify: uri. 'musicReply' — iPhone → host: JSON {id, ok, connected,
 //     playing, track, artist, volume?, line?} for that id. Parsed by
 //     parseMusicPress / parseMusicReply.
+//   • 'musicAsk' — the paired iPhone → host: a speaker press from the iPhone's
+//     own tile when its Spotify player is not connected; the laptop runs it on
+//     its speaker (Web API) through the same device lane as its own tile.
+//     text: JSON {id, sid, op, volume?, query?} — sid the host session the
+//     phone knows (the host takes it only for its CURRENT session). 'musicAnswer'
+//     — host → phones: the result, same payload as 'musicReply' (the phone
+//     matches its own id). Parsed by parseMusicAsk / parseMusicReply.
 export type RelayCommandKind =
   | 'undo' | 'redo' | 'command' | 'nudge' | 'mic' | 'transfer' | 'announce' | 'aiEvent' | 'whoIsThere'
   | 'sensePoint' | 'pointResult' | 'gimbalCue' | 'gimbalMode' | 'ping' | 'pong' | 'attention' | 'codeOpen'
-  | 'musicPress' | 'musicReply';
+  | 'musicPress' | 'musicReply' | 'musicAsk' | 'musicAnswer';
 
 /** The only speaker presses the laptop may relay to the iPhone's player. */
 /** 'state' only reads what plays and the volume (no change). */
@@ -256,6 +263,17 @@ export interface MusicReply {
   volume?: number;
   /** What to say / show (why nothing played, or the playing line). */
   line?: string;
+  /** Where Spotify plays it ('iPhone', a speaker), when the sender knows. */
+  on?: string;
+}
+/** A speaker press the iPhone sends the laptop ('musicAsk'). */
+export interface MusicAskMsg {
+  id: string;
+  sid: string;
+  op: MusicOp;
+  volume?: number;
+  /** op 'play': "play <words>", searched by the laptop's Spotify. */
+  query?: string;
 }
 /** Max length of a 'musicPress'/'musicReply' JSON blob. */
 export const MUSIC_JSON_MAX = 1200;
@@ -279,6 +297,23 @@ export function parseMusicPress(text: unknown): MusicPress | null {
   }
   return out;
 }
+/** Parse a 'musicAsk' payload; null when malformed. */
+export function parseMusicAsk(text: unknown): MusicAskMsg | null {
+  if (typeof text !== 'string' || text.length > MUSIC_JSON_MAX) return null;
+  let o: Record<string, unknown>;
+  try { o = JSON.parse(text) as Record<string, unknown>; } catch { return null; }
+  if (!o || typeof o !== 'object' || !isSessionId(o.id) || !isSessionId(o.sid) || !isOp(o.op)) return null;
+  const out: MusicAskMsg = { id: o.id, sid: o.sid, op: o.op };
+  if (o.op === 'volume') {
+    if (typeof o.volume !== 'number' || !Number.isFinite(o.volume) || o.volume < 0 || o.volume > 100) return null;
+    out.volume = Math.round(o.volume);
+  }
+  if (o.query !== undefined) {
+    if (o.op !== 'play' || typeof o.query !== 'string' || !o.query.trim() || o.query.length > 200) return null;
+    out.query = o.query.trim();
+  }
+  return out;
+}
 /** Parse a 'musicReply' payload; null when malformed. */
 export function parseMusicReply(text: unknown): MusicReply | null {
   if (typeof text !== 'string' || text.length > MUSIC_JSON_MAX) return null;
@@ -289,6 +324,8 @@ export function parseMusicReply(text: unknown): MusicReply | null {
   if (typeof o.volume === 'number' && Number.isFinite(o.volume) && o.volume >= 0 && o.volume <= 100) out.volume = Math.round(o.volume);
   const line = shortStr(o.line, 300);
   if (line) out.line = line;
+  const on = shortStr(o.on, 60);
+  if (on) out.on = on;
   return out;
 }
 
@@ -489,7 +526,7 @@ export type RelayMessage =
   /** Hub → phone: names filled back, plus the route line and Gemini byte count. */
   | { v: 1; from: 'host'; type: 'privacyReply'; reply: PrivacyReply };
 
-const COMMAND_KINDS: readonly string[] = ['undo', 'redo', 'command', 'nudge', 'mic', 'transfer', 'announce', 'aiEvent', 'whoIsThere', 'sensePoint', 'pointResult', 'gimbalCue', 'gimbalMode', 'ping', 'pong', 'attention', 'codeOpen', 'musicPress', 'musicReply'];
+const COMMAND_KINDS: readonly string[] = ['undo', 'redo', 'command', 'nudge', 'mic', 'transfer', 'announce', 'aiEvent', 'whoIsThere', 'sensePoint', 'pointResult', 'gimbalCue', 'gimbalMode', 'ping', 'pong', 'attention', 'codeOpen', 'musicPress', 'musicReply', 'musicAsk', 'musicAnswer'];
 /** Kinds whose `text` is a JSON payload (parsed by the canvas), not an utterance. */
 const JSON_KINDS: readonly string[] = ['transfer', 'announce', 'aiEvent', 'sensePoint', 'pointResult', 'ping', 'pong'];
 
@@ -516,6 +553,8 @@ export function validateCommand(raw: unknown): RelayCommand | null {
   if (c.kind === 'gimbalMode') return isGimbalMode(c.text) ? { kind: 'gimbalMode', text: c.text } : null;
   if (c.kind === 'musicPress') return parseMusicPress(c.text) ? { kind: 'musicPress', text: c.text as string } : null;
   if (c.kind === 'musicReply') return parseMusicReply(c.text) ? { kind: 'musicReply', text: c.text as string } : null;
+  if (c.kind === 'musicAsk') return parseMusicAsk(c.text) ? { kind: 'musicAsk', text: c.text as string } : null;
+  if (c.kind === 'musicAnswer') return parseMusicReply(c.text) ? { kind: 'musicAnswer', text: c.text as string } : null;
   // 'attention' carries one allow-listed word and the host session id.
   if (c.kind === 'attention') return parseAttention(c.text) ? { kind: 'attention', text: c.text as string } : null;
   if (c.kind === 'nudge' && !(isUnit(c.dx) && isUnit(c.dy) && (c.dx || c.dy))) return null;

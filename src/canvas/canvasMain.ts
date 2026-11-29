@@ -488,6 +488,10 @@ afterFirstPaint(() => {
         if (phonePlatform === 'ios') s?.onGimbalMode?.((mode) => h.gimbalMode(mode));
         // The laptop's speaker presses: this iPhone's own Spotify player runs
         // them and answers with what Spotify reports (music/iphoneMusic.ts).
+        // This iPhone's speaker presses when its own player isn't connected:
+        // the laptop plays them and answers ('musicAsk' / 'musicAnswer').
+        h.setMusicLink(s ? { send: (text) => s.sendCommand({ kind: 'musicAsk', text }), sid: () => s.hostSid?.() ?? null } : null);
+        if (phonePlatform === 'ios') s?.onMusicAnswer?.((a) => h.musicAnswer(a));
         if (phonePlatform === 'ios') s?.onMusicPress?.((press) => { void h.musicPress(press, (text) => s.sendCommand({ kind: 'musicReply', text })).catch(() => undefined); });
       },
       joinExtras: { announceStatus: () => announceStatus() },
