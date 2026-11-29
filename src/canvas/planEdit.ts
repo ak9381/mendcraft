@@ -402,7 +402,9 @@ export function applyPlanEdit(doc: PlanDoc, edit: PlanEdit): PlanEditResult {
       const depth = (edit.m && edit.m > 0 ? edit.m : 3) * 1000;
       if (depth < MIN_ROOM || depth > 8000) return { ok: false, error: 'a room must be between 1.5 and 8 m deep' };
       const order: Side[] = edit.s ? [edit.s, ...(['e', 'w', 'n', 's'] as Side[]).filter((s) => s !== edit.s)] : ['e', 'w', 'n', 's'];
-      const side = order.find((s) => free(beside(box, s, depth)));
+      // A free side the new room fits on (a side too short for 1.5 m is skipped, not refused).
+      const fits = (r: Rect): boolean => r.w >= MIN_ROOM && r.h >= MIN_ROOM;
+      const side = order.find((s) => { const r = beside(box, s, depth); return free(r) && fits(r); }) ?? order.find((s) => free(beside(box, s, depth)));
       if (!side) return { ok: false, error: `there is no free side next to ${box.name}` };
       const rect = beside(box, side, depth);
       if (rect.w < MIN_ROOM || rect.h < MIN_ROOM) return { ok: false, error: 'the new room would be smaller than 1.5 m' };
@@ -589,6 +591,18 @@ function receipt(eng: SurfaceEngine, prompt: string, line?: string): SentInfo {
  *  prompt, one repair), Gemini only when Nano couldn't produce an edit and
  *  the cloud is reachable — never when Nano itself said no. Returns the
  *  edited copy of the drawing, or why not. */
+const norm = (t: string): string => t.toLowerCase().replace(/\s+/g, ' ').trim();
+/** The room an add is anchored to, from her own words ("a study next to
+ *  bedroom 2", "beside the kitchen"): exactly one room on the plan named
+ *  after next to / beside / by / near / behind / off. */
+export function anchorFromWords(text: string, rooms: readonly RoomBox[]): string | null {
+  const m = norm(text).match(/\b(?:next\s+to|beside|by|near|behind|off|alongside)\s+(?:the\s+|my\s+)?(.+?)\s*[.!?]*$/);
+  if (!m) return null;
+  const said = m[1].replace(/\s+please$/, '');
+  const hits = rooms.filter((r) => norm(r.name) === said);
+  return hits.length === 1 ? hits[0].name : null;
+}
+
 export async function runPlanEditTurn(text: string, doc: PlanDoc, engine: SurfaceEngine, ui: PlanEditTurnUi = {}, opts: PlanEditTurnOptions = {}): Promise<PlanEditOutcome> {
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const rooms = planRooms(doc);
@@ -596,9 +610,12 @@ export async function runPlanEditTurn(text: string, doc: PlanDoc, engine: Surfac
   const req = buildPlanEditRequest(text, rooms);
   const cloudOk = (): boolean => !opts.canHandoff || opts.canHandoff();
   type Tried = { ok: true; edit: PlanEdit; value: AppliedPlanEdit } | { ok: false; error: string; declined?: boolean; ask?: string };
+  const anchor = anchorFromWords(text, rooms);
   const tryReply = (reply: string): Tried => {
     const p = parsePlanEdit(reply, rooms);
     if (!p.ok) return { ok: false, error: p.error, declined: p.declined, ...(p.ambiguous ? { ask: ambiguousRoomLine(p.ambiguous.name, p.ambiguous.count) } : {}) };
+    // "next to Bedroom 2": the room she named is the anchor, whatever room the model picked.
+    if (p.edit.a === 'add' && anchor && norm(p.edit.r ?? '') !== norm(anchor)) p.edit = { ...p.edit, r: anchor };
     const a = applyPlanEdit(doc, p.edit);
     return a.ok ? { ok: true, edit: p.edit, value: a.value } : a;
   };
