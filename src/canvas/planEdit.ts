@@ -591,6 +591,14 @@ function receipt(eng: SurfaceEngine, prompt: string, line?: string): SentInfo {
  *  prompt, one repair), Gemini only when Nano couldn't produce an edit and
  *  the cloud is reachable — never when Nano itself said no. Returns the
  *  edited copy of the drawing, or why not. */
+/** Her words give a size ("a 2 metre study", "three by four"). */
+export const SAID_SIZE_RE = /\d|\b(?:one|two|three|four|five|six|seven|eight|half|metres?|meters?|feet|foot|ft)\b/i;
+/** A size in her words once the room names are taken out ("bedroom 2" is a name, not 2 m). */
+export const saidSize = (text: string, rooms: readonly RoomBox[]): boolean => {
+  let t = norm(text);
+  for (const r of rooms) t = t.split(norm(r.name)).join(' ');
+  return SAID_SIZE_RE.test(t);
+};
 const norm = (t: string): string => t.toLowerCase().replace(/\s+/g, ' ').trim();
 /** The room an add is anchored to, from her own words ("a study next to
  *  bedroom 2", "beside the kitchen"): exactly one room on the plan named
@@ -616,6 +624,8 @@ export async function runPlanEditTurn(text: string, doc: PlanDoc, engine: Surfac
     if (!p.ok) return { ok: false, error: p.error, declined: p.declined, ...(p.ambiguous ? { ask: ambiguousRoomLine(p.ambiguous.name, p.ambiguous.count) } : {}) };
     // "next to Bedroom 2": the room she named is the anchor, whatever room the model picked.
     if (p.edit.a === 'add' && anchor && norm(p.edit.r ?? '') !== norm(anchor)) p.edit = { ...p.edit, r: anchor };
+    // No size in her words: the model's depth is a guess (live, Nano sent ones out of range); the default 3 m it is.
+    if (p.edit.a === 'add' && !saidSize(text, rooms)) { const { m: _m, ...rest } = p.edit; p.edit = rest as PlanEdit; }
     const a = applyPlanEdit(doc, p.edit);
     return a.ok ? { ok: true, edit: p.edit, value: a.value } : a;
   };

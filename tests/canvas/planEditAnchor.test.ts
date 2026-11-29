@@ -15,3 +15,12 @@ describe('anchorFromWords: the room she named for an add', () => {
     expect(anchorFromWords(t, ROOMS)).toBeNull();
   });
 });
+
+import { saidSize } from '../../src/canvas/planEdit';
+describe('saidSize: a size in her words, not a room number', () => {
+  it('room numbers are names', () => {
+    expect(saidSize('add a study next to bedroom 2', ROOMS)).toBe(false);
+    expect(saidSize('add a 2 metre study next to bedroom 2', ROOMS)).toBe(true);
+    expect(saidSize('add a study three metres deep', ROOMS)).toBe(true);
+  });
+});
