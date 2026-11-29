@@ -22,9 +22,18 @@ export const ENGINE_LABEL: Record<ArtifactBy, string> = {
   replay: 'Replay · recorded reply',
 };
 
+/** A replayed reply that was prepared (hand-written), not recorded live:
+ *  the judges tour says so instead of "recorded". */
+export const PREPARED_REPLY_LABEL = 'Demo · prepared reply';
+let replayPrepared = false;
+/** The tour sets this from its replies (tour.ts tourAllRecorded), before the
+ *  canvas mounts. Test builds keep the recorded label. */
+export function setReplayPrepared(prepared: boolean): void { replayPrepared = prepared; }
+const engineLabel = (by: ArtifactBy): string => (by === 'replay' && replayPrepared ? PREPARED_REPLY_LABEL : ENGINE_LABEL[by]);
+
 /** The maker as shown: "Imported · Gemini · cloud" for an imported row. */
 export function makerLabel(a: { by: ArtifactBy; imported?: boolean }): string {
-  return a.imported ? `Imported · ${ENGINE_LABEL[a.by]}` : ENGINE_LABEL[a.by];
+  return a.imported ? `Imported · ${engineLabel(a.by)}` : engineLabel(a.by);
 }
 
 export const KIND_LABEL: Record<ArtifactKind, string> = {

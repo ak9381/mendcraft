@@ -22,7 +22,8 @@ vi.mock('../../src/plan/extrude3d', async (orig) => {
 import { mountCanvas, type CanvasHandle } from '../../src/canvas/canvasApp';
 import { createReplayEngines, fixtureDevices, REPLAY_ROUTE, WRITTEN_ROUTE } from '../../src/canvas/replayEngine';
 import { canvasBootFlags, JUDGES_TOUR_URL, LIVE_CANVAS_URL } from '../../src/canvas/bootFlags';
-import { createTourPlayer, loadTourReplies, pacedEngines, TOUR_DEVICES, TOUR_END_LINE, TOUR_STEPS, tourBadgeText, type TourStep } from '../../src/canvas/tour';
+import { createTourPlayer, loadTourReplies, pacedEngines, TOUR_DEVICES, TOUR_END_LINE, TOUR_STEPS, tourAllRecorded, tourBadgeText, type TourStep } from '../../src/canvas/tour';
+import { ENGINE_LABEL, makerLabel, PREPARED_REPLY_LABEL, setReplayPrepared } from '../../src/canvas/artifactsSheet';
 // @ts-expect-error — a plain .mjs shared with the e2e scripts
 import { JOURNEY_DEVICES } from '../../scripts/journey.lib.mjs';
 // @ts-expect-error — a plain .mjs shared with the recorder
@@ -81,6 +82,23 @@ describe('the tour ships only prepared model output', () => {
   it('the badge says recorded only when every reply was recorded', () => {
     expect(tourBadgeText({ replies: { a: 'x', b: 'y' }, recorded: ['a', 'b'] })).toBe('Demo · recorded AI answers · simulated devices');
     expect(tourBadgeText({ replies: { a: 'x', b: 'y' }, recorded: ['a'] })).toBe('Demo · prepared AI answers · simulated devices');
+  });
+
+  it('board headers say "Demo · prepared reply" for a prepared reply, "recorded" otherwise', () => {
+    try {
+      expect(makerLabel({ by: 'replay' })).toBe('Replay · recorded reply');
+      setReplayPrepared(true);
+      expect(PREPARED_REPLY_LABEL).toBe('Demo · prepared reply');
+      expect(makerLabel({ by: 'replay' })).toBe('Demo · prepared reply');
+      expect(makerLabel({ by: 'replay', imported: true })).toBe('Imported · Demo · prepared reply');
+      expect(makerLabel({ by: 'gemini' })).toBe(ENGINE_LABEL.gemini);
+      setReplayPrepared(false);
+      expect(makerLabel({ by: 'replay' })).toBe(ENGINE_LABEL.replay);
+    } finally { setReplayPrepared(false); }
+    expect(tourAllRecorded({ replies: { a: 'x' }, recorded: ['a'] })).toBe(true);
+    expect(tourAllRecorded({ replies: { a: 'x' }, recorded: [] })).toBe(false);
+    const main = readFileSync('src/canvas/canvasMain.ts', 'utf8');
+    expect(main).toContain('setReplayPrepared(!tourMod.tourAllRecorded(tourReplies))');
   });
 
   it('pacing waits, then answers with the same reply and route', async () => {
@@ -150,7 +168,7 @@ describe('the player: Pause, Play, Next, Restart, her click', () => {
 
 describe('the whole tour on the real canvas', () => {
   let handle: CanvasHandle | null = null;
-  afterEach(() => { handle?.destroy(); handle = null; document.body.innerHTML = ''; vi.unstubAllGlobals(); });
+  afterEach(() => { handle?.destroy(); handle = null; document.body.innerHTML = ''; vi.unstubAllGlobals(); setReplayPrepared(false); });
 
   it('plays every step from the prepared replies, with no model or relay call', async () => {
     if (!globalThis.matchMedia) (globalThis as { matchMedia?: unknown }).matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
@@ -161,12 +179,14 @@ describe('the whole tour on the real canvas', () => {
     vi.stubGlobal('EventSource', class { constructor(url: string) { wsSpy(url); throw new Error('no relay in the tour'); } });
 
     const r = await loadTourReplies();
+    setReplayPrepared(!tourAllRecorded(r));
     const sim = fixtureDevices(TOUR_DEVICES)!;
     const root = document.createElement('div'); document.body.append(root);
     const h = handle = mountCanvas(root, {
       autoHands: false, reducedMotion: true, sim: true, tour: true, fresh: true, simStand: true,
       engines: pacedEngines(createReplayEngines(r.replies, { recorded: r.recorded, liveShape: r.liveShape }), { nano: 300, gemini: 300 }),
       devices: sim.devices, deviceLabels: sim.labels, artifactBy: () => 'replay',
+      artifactInfo: (id) => (h.snapshot().surfaces[id] ? { by: 'replay', at: Date.UTC(2026, 10, 29) } : undefined),
     });
     const errors: string[] = [];
     const reached: number[] = [];
@@ -205,6 +225,11 @@ describe('the whole tour on the real canvas', () => {
     expect(langs.has('kn')).toBe(true);
     expect(document.documentElement.lang).toBe('en');
     expect(said).not.toMatch(/No recorded reply|Nothing was generated/);
+    // Board headers: prepared replies are never called recorded.
+    const heads = [...root.querySelectorAll<HTMLElement>('.mc-frame-by:not([hidden])')].map((e) => e.textContent ?? '');
+    expect(heads.length).toBeGreaterThan(0);
+    for (const t of heads) expect(t).toMatch(/^Demo · prepared reply · /);
+    expect(root.textContent).not.toContain('Replay · recorded reply');
     // (e) the end.
     expect(document.querySelector('.mc-tour-end-line')?.textContent).toBe(TOUR_END_LINE);
     // No model, relay or device call left the page.

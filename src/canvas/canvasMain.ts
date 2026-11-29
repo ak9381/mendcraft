@@ -39,6 +39,7 @@ import { coerceSnapshot } from '../relay/controlSnapshot';
 import { wizTokenFreeUrl } from '../devices/wizClient';
 import { registerServiceWorker } from '../offline/registerSw';
 import { canvasBootFlags } from './bootFlags';
+import { setReplayPrepared } from './artifactsSheet';
 
 // Offline reloads (Wi-Fi off → reload) open from the service worker's copy.
 registerServiceWorker();
@@ -62,6 +63,8 @@ const { tour: tourOn, recordOn, replayOn, noLiveModel, simRun } = canvasBootFlag
 /** The tour's script and prepared replies: a separate chunk, loaded only for ?tour=1. */
 const tourMod = tourOn ? await import('./tour') : null;
 const tourReplies = tourMod ? await tourMod.loadTourReplies() : null;
+// Board headers name a prepared reply as one (same rule as the tour's badge).
+if (tourMod && tourReplies) setReplayPrepared(!tourMod.tourAllRecorded(tourReplies));
 type Recorded = RecordedMeta & { recordedAt: string; source: 'recorded'; reply: string };
 type McWindow = Window & { __mcCanvas?: unknown; __mcArtifacts?: unknown; __mcFixtures?: { replies?: Record<string, string>; recorded?: string[]; liveShape?: string[]; devices?: unknown }; __mcRecorded?: Record<string, Recorded>; __mcRecording?: { inFlight: number; skipped: string[] } };
 const mcWindow = window as McWindow;

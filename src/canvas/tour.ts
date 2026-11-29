@@ -47,9 +47,14 @@ export async function loadTourReplies(): Promise<TourReplies> {
 /** The badge line: "recorded" only when every reply was captured from a live
  *  run; prepared (hand-written) replies are never passed off as recordings. */
 export function tourBadgeText(r: Pick<TourReplies, 'replies' | 'recorded'>): string {
+  return `Demo · ${tourAllRecorded(r) ? 'recorded' : 'prepared'} AI answers · simulated devices`;
+}
+
+/** Every bundled reply was captured from a live run (the badge and the
+ *  board headers say "recorded" only then). */
+export function tourAllRecorded(r: Pick<TourReplies, 'replies' | 'recorded'>): boolean {
   const keys = Object.keys(r.replies);
-  const allRecorded = keys.length > 0 && keys.every((k) => r.recorded.includes(k));
-  return `Demo · ${allRecorded ? 'recorded' : 'prepared'} AI answers · simulated devices`;
+  return keys.length > 0 && keys.every((k) => r.recorded.includes(k));
 }
 
 type EngineFactory = (kind: TurnKind, sub?: string) => SurfaceEngine | undefined;
