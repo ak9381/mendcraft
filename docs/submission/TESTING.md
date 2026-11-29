@@ -1,5 +1,11 @@
 # Testing Mendcraft
 
+**Start here, no setup:** https://mendcraft.web.app/judges plays a tour on
+the real canvas by itself. The AI answers are prepared replies and the lamp,
+speaker, stand and phones are simulated; a badge says "Demo · prepared AI
+answers · simulated devices" the whole time. No camera, no microphone, no keys.
+Press **Try it live** to open the real canvas.
+
 **Live app:** https://mendcraft.web.app (opens the canvas).
 **No account, login or credentials are needed.** Mendcraft asks for the
 camera only if you turn on Hands, and for the microphone only if you speak.
@@ -54,7 +60,10 @@ result opens a review card. Nothing changes until you press **Approve** (or
 | 10 | `show artifacts` | Every approved board, plan, connector and pack, with who made it ("Gemini · cloud", "Gemini Nano · on device", "You") and Remove / Export / Import. |
 
 Optional: **More → Hands** turns on the camera. Then "Palm to point · fist to
-click · hold a fist to move." Hand tracking runs in the browser. **Register**
+click · hold a fist to move." Two fists zoom. Right thumbs up approves a
+review, right thumbs down rejects it, left thumbs down is undo. With a phone
+paired, hold four fingers up (thumb folded), then sweep toward the phone's side
+to send a board; the canvas asks first. Hand tracking runs in the browser. **Register**
 on the empty canvas locks control to your face and hands. If you look away, a
 "Not facing" pill shows and the hands stop acting.
 
@@ -64,7 +73,7 @@ on the empty canvas locks control to your face and hands. If you look away, a
 | --- | --- | --- |
 | Real lamp, "connect the lamp", lamp refusals | A WiZ bulb on your network and the local bridge (`npm run wiz-bridge` from the repo, then open the canvas once with `?wizToken=<printed token>`) | The canvas has no lamps. It never shows a fake one. |
 | Speaker tile | Spotify Premium, signed in | Nothing plays. A speaker press says "Spotify isn't connected. Connect it, then try again. Nothing changed." |
-| Phones | The iOS or Android companion app, paired by sound chime or code | The laptop canvas works alone. |
+| Phones | A phone browser on https://mendcraft.web.app (tap **Join laptop**, allow the microphone) or the iOS / Android companion app, paired by sound chime or the typed code. The gimbal, the phone's point camera and Apple's on-device model need the iPhone app. | The laptop canvas works alone. |
 | Gimbal nod on Approve | iPhone app + a DockKit stand | Nothing moves. |
 
 The video shows these with real hardware. To see the whole journey (lamp,
@@ -76,5 +85,8 @@ Replay.
 ## 4. Known limits
 
 - Voice input needs the network. Offline, type.
-- The iPhone app's on-device path calls Apple Foundation Models directly, not
-  through Firebase AI Logic. It is untested, and the web app does not use it.
+- The iPhone app's on-device step calls Apple Foundation Models directly, not
+  through Firebase AI Logic; its cloud calls go through Firebase AI Logic like
+  the web app (Devpost confirmed this combination on 24 Nov 2026). It ran on
+  the builder's iPhone during the 28 and 29 Nov shoot ("Apple · on device").
+  The web app does not use it.
