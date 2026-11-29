@@ -32,6 +32,7 @@ import { replyTrace } from '../ai/replyTrace';
 import { breakEngine, breakPrompt, impossibleAttempt, runBreakTurn, type Attempt } from './tryToBreak';
 import { createPairFirst, DISCONNECT_ARM_MS, pairedRowHtml } from './pairedRow';
 import { stripCloudTail } from './longFrameLog';
+import { createRelabeler, packCoversButtons } from './packRelabel';
 import { createGimbalAsk, GIMBAL_ASK_CANCEL } from './gimbalAsk';
 import { mountAskCard } from './askCard';
 import { askFirst, askLine, choicesFor, choicesSpoken, CHOICES_LINE, isCommand, pickChoice, SAY_AGAIN_LINE, SOMETHING_ELSE, decideIntent, INTENT_CONSTRAINT, INTENT_WAIT_MS, INTENT_WORKING_LINE, intentPrompt, parseIntent, understoodLine, type IntentAction } from './intentRouter';
@@ -1676,6 +1677,8 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
 
   // ---- language pack: UI strings via data-i18n, English when no pack ----
   const str = (k: LangStringKey): string => pack?.strings[k] ?? EN_PACK.strings[k]!;
+  // Talk, Tools, Read aloud, Edit, Smaller / Bigger / Close board, Fit: by text.
+  const relabel = createRelabeler(root.ownerDocument?.body ?? root);
   function applyStrings(): void {
     // <html lang> follows the pack so screen readers and font fallback pick the right script.
     document.documentElement.lang = pack?.lang ?? 'en';
@@ -3821,7 +3824,10 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         try { ok = !!live.applyPlanDoc?.(value.doc, summary); } finally { planEditBy = null; }
         if (!ok) panels.forEngine(ranId).fail('the plan board refused the edit after Approve');
         finish(true, ok);
+        // The whole plan stays in view after an edit that grew it (hand edit
+        // keeps the view otherwise, and a new room went off the top).
         if (ok) { nextChips?.refresh(); approvedChange(frameId); bodyLanguage('yes'); }
+        if (ok) requestAnimationFrame(() => refitPlans(frameId));
       };
       const card = renderProposalCard(document, {
         id: `p-${frameId}`, title: summary, youAsked: text, status: 'changed',
@@ -4546,6 +4552,8 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     // Undo takes back exactly one edit.
     flushPlanEdits();
     const h = history.undo();
+    // After a reload the language change is no longer in the history: "undo" still takes it back.
+    if (!h && pack) { applyPack(null, { record: true, by: 'person' }); historyRender(); say('Back to English. Say “undo” to undo.', { speak: true }); return; }
     if (!h) { say('Nothing to undo.'); return; }
     if (h.kind === 'lang') { applyPack(h.packBefore ?? null, { record: false }); historyRender(); say(`Undid: ${h.summary}.`, { speak: true }); return; }
     if (h.kind === 'layout') { if (h.layoutBefore) editBoard.restoreLayout(h.frameId, h.layoutBefore); historyRender(); say(`Undid: ${h.summary}.`, { speak: true }); return; }
@@ -4616,6 +4624,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     const before = pack;
     pack = next;
     applyStrings();
+    relabel.apply(next);
     nextChips?.refresh();
     if (pending) tagCardI18n(pending.card);
     opts.voice?.setLang?.(resolveLanguage(next?.lang ?? 'en').speechLang);
@@ -4664,7 +4673,10 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     if (!scriptOf(code)) { say(SCRIPT_UNKNOWN, { speak: true }); return; }
     const name = langName(code);
     if (!fresh && pack?.lang === code) { say(`${name} is already on. Say “undo” for English.`); return; }
-    const stored = fresh ? undefined : knownPacks.get(code);
+    // Online, an older pack without the button labels is written fresh (and
+    // reviewed); offline, any pack she approved is better than none.
+    const kept = fresh ? undefined : knownPacks.get(code);
+    const stored = kept && (packCoversButtons(kept) || !net.isOnline()) ? kept : undefined;
     if (stored) {
       applyPack(stored, { record: true, by: 'person' }); historyRender();
       say(`${name} is on, from the pack you approved. Say “undo” for English.`, { speak: true });
@@ -7518,6 +7530,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
 
   // A persisted language pack localizes the UI (and voice) on load, offline-safe.
   applyStrings();
+  if (pack) relabel.apply(pack);
   if (pack) opts.voice?.setLang?.(resolveLanguage(pack.lang).speechLang);
   // Opened offline: the Gemini card says Offline from the start, as the toggle does.
   // Opened with the network off is real (not the Demo toggle) unless a test

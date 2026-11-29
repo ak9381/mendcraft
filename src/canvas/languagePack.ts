@@ -17,7 +17,10 @@ export const LANG_STRING_KEYS = [
 /** Strings a pack MAY translate. A live Gemini pack that omits them still
  *  validates (the English label stays); the scripted Kannada pack has them. */
 export const LANG_OPTIONAL_KEYS = ['tools', 'approve', 'reject', 'askElse'] as const;
-export type LangStringKey = (typeof LANG_STRING_KEYS)[number] | (typeof LANG_OPTIONAL_KEYS)[number];
+/** The buttons always on screen (gesture cluster, board header), translated by
+ *  their text (packRelabel.ts). Asked for, but a pack without them validates. */
+export const LANG_BUTTON_KEYS = ['talk', 'readAloudOn', 'readAloudOff', 'edit', 'smaller', 'bigger', 'closeBoard', 'fit'] as const;
+export type LangStringKey = (typeof LANG_STRING_KEYS)[number] | (typeof LANG_OPTIONAL_KEYS)[number] | (typeof LANG_BUTTON_KEYS)[number];
 
 /** Intents a translated phrase may route to (canvas + device commands). */
 export const INTENT_KEYS = [
@@ -115,7 +118,7 @@ export function parseLanguageAsk(text: string, names: Readonly<Record<string, st
   }
   return null;
 }
-const STRING_KEY_SET = new Set<string>([...LANG_STRING_KEYS, ...LANG_OPTIONAL_KEYS]);
+const STRING_KEY_SET = new Set<string>([...LANG_STRING_KEYS, ...LANG_OPTIONAL_KEYS, ...LANG_BUTTON_KEYS]);
 const INTENT_KEY_SET = new Set<string>(INTENT_KEYS);
 
 /** Polished English baseline. These are the data-i18n defaults; undo restores them. */
@@ -127,6 +130,8 @@ export const EN_PACK: LanguagePack = {
     emptyLead: 'What would you like to build on this board?', emptyConnect: 'Connect this room', emptyFloorplan: 'Floor plan',
     keep: 'Keep', drop: 'Drop',
     tools: 'Tools', approve: 'Approve', reject: 'Reject', askElse: 'Something else',
+    talk: 'Talk', readAloudOn: 'Read aloud: On', readAloudOff: 'Read aloud: Off', edit: 'Edit',
+    smaller: 'Smaller', bigger: 'Bigger', closeBoard: 'Close board', fit: 'Fit',
     go: 'Go', hands: 'Hands',
     simulateOffline: 'Simulate offline', offlineOn: 'Offline (simulated)',
   },
@@ -230,7 +235,7 @@ export function packKeptEnglish(pack: LanguagePack): string[] {
 /** Each English label and what the pack puts in its place, for the review. */
 export function packSwaps(pack: LanguagePack): { key: string; en: string; to: string }[] {
   const out: { key: string; en: string; to: string }[] = [];
-  for (const k of [...LANG_STRING_KEYS, ...LANG_OPTIONAL_KEYS]) {
+  for (const k of [...LANG_STRING_KEYS, ...LANG_OPTIONAL_KEYS, ...LANG_BUTTON_KEYS]) {
     const to = pack.strings[k];
     if (to) out.push({ key: k, en: EN_PACK.strings[k] ?? k, to });
   }
