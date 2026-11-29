@@ -19,6 +19,7 @@ import {
 } from '../devices/connector';
 import { coerceIntentMapNotes, type IntentMap } from '../devices/intentMap';
 import type { DeviceIdentity } from '../devices/identify';
+import { coerceArtifact, type Artifact, type ArtifactBy } from '../artifacts/artifact';
 import { checkConnectorCode, MAX_CODE_BYTES, type ConnectorCode } from '../devices/connectorCode';
 
 export const CONNECTOR_ROUTE_LINE = 'Gemini · cloud — writing how to talk to the lamp, as data and code';
@@ -80,16 +81,31 @@ const KIND_SAME: Record<string, string> = {
   'wifi-bulb': 'smart-bulb', 'wi-fi-bulb': 'smart-bulb', 'led-bulb': 'smart-bulb', 'light-bulb': 'smart-bulb', 'smart-light-bulb': 'smart-bulb',
   'wifi-light': 'smart-bulb', 'color-bulb': 'smart-bulb', 'colour-bulb': 'smart-bulb',
 };
-/** "brand|kind" with the brand's WiZ variants and the bulb's other names folded. */
+/** Words a model puts around a bulb's kind that do not change the device. */
+const KIND_FILLER = new Set(['smart', 'wifi', 'wi', 'fi', 'led', 'color', 'colour', 'rgb', 'rgbw', 'rgbww', 'tunable', 'white', 'connected', 'dimmable', 'a19', 'a60', 'e26', 'e27']);
+/** "brand|kind" with the brand's WiZ variants and the bulb's other names
+ *  folded: "WiZ Connected|WiZ Smart Wi-Fi Bulb" and "wiz|light" are both
+ *  "wiz|smart-bulb". A kind left out is "device". */
 export function sameDeviceKey(key: string): string {
   const [b = '', k = ''] = key.split('|');
-  return `${/(^|-)wiz(-|$)/.test(b) ? 'wiz' : b}|${KIND_SAME[k] ?? k}`;
+  const brand = /(^|-)wiz(-|$)/.test(b) ? 'wiz' : b;
+  if (KIND_SAME[k]) return `${brand}|${KIND_SAME[k]}`;
+  // Drop the brand's own name and filler words: what is left names the device.
+  const words = k.split('-').filter((w) => w && w !== brand && !b.split('-').includes(w) && !KIND_FILLER.has(w));
+  const core = words.join('-');
+  return `${brand}|${KIND_SAME[core] ?? (core || k)}`;
 }
+
+export type ParsedConnector = { connector: Connector; intents: IntentMap; code?: ConnectorCode };
 
 /** Check a connector reply. Strict: one action that fails its check refuses
  *  the whole connector (a reviewed connector is exactly what runs). With
- *  `expectKey`, a connector for another brand or kind is refused too. */
-export function parseConnectorReply(text: string, expectKey?: string): Coerced<{ connector: Connector; intents: IntentMap; code?: ConnectorCode }> {
+ *  `expect` (the device that was asked about, or its key), a connector for
+ *  another brand or kind is refused, and one for this device is renamed to
+ *  it: its brand, kind and key are Mendcraft's, never the model's naming
+ *  (any id or key the model wrote is ignored), so the artifact it becomes
+ *  re-checks to the same key on Approve and on every reload. */
+export function parseConnectorReply(text: string, expect?: string | DeviceIdentity): Coerced<ParsedConnector> {
   const bad = (error: string) => ({ ok: false as const, error });
   if (!hasCompleteJson(text)) return bad('the reply holds no complete JSON');
   const raw = extractJson(text);
@@ -103,11 +119,21 @@ export function parseConnectorReply(text: string, expectKey?: string): Coerced<{
   const connector = coerceConnector(rc, 'cloud');
   if (!connector) return bad('the connector failed its check');
   if (connector.actions.length !== rc.actions.length) return bad(`${rc.actions.length - connector.actions.length} of its actions failed their check`);
-  if (expectKey && connector.key !== expectKey) {
-    // The same device said another way ("WiZ light", "WiZ Connected bulb")
-    // is this lamp: it is filed under the lamp's key. Another brand or kind is refused.
-    if (sameDeviceKey(connector.key) !== sameDeviceKey(expectKey)) return bad(`it is written for a ${connector.brand} ${connector.deviceKind}, not this lamp`);
-    connector.key = expectKey;
+  if (expect !== undefined) {
+    const [eb = '', ek = ''] = typeof expect === 'string' ? expect.split('|') : [expect.brand, expect.kind];
+    const expectKey = connectorKey(eb, ek);
+    // The same device said another way ("WiZ light", "WiZ Connected bulb",
+    // "WiZ Smart Wi-Fi Bulb", or no kind at all) is this lamp. Another brand or kind is refused.
+    const same = sameDeviceKey(connector.key);
+    const want = sameDeviceKey(expectKey);
+    const kindLeftOut = same.split('|')[1] === 'device' && same.split('|')[0] === want.split('|')[0];
+    if (same !== want && !kindLeftOut) return bad(`it is written for a ${connector.brand} ${connector.deviceKind}, not this lamp`);
+    // Filed under the asked device's own names, so coerceConnector (which
+    // derives the key from brand and kind) gives this key again.
+    connector.brand = eb.slice(0, 40) || connector.brand;
+    connector.deviceKind = ek.slice(0, 40) || connector.deviceKind;
+    connector.key = connectorKey(connector.brand, connector.deviceKind);
+    if (connector.key !== expectKey) return bad('it could not be filed under this lamp');
   }
   const { map, dropped } = coerceIntentMapNotes(raw.intents, connector);
   if (!Object.keys(map).length) return bad('its intent map names no action the connector has');
@@ -121,6 +147,20 @@ export function parseConnectorReply(text: string, expectKey?: string): Coerced<{
     else notes.push(`Gemini also wrote code, but it was refused: ${c.error}. The lamp will run on the data connector only.`);
   }
   return { ok: true, value: { connector, intents: map, ...(code ? { code } : {}) }, ...(notes.length ? { notes } : {}) };
+}
+
+/** The approved connector as the artifact it is stored as, filed under the
+ *  key of the device it was asked about (`key`), never a name the model
+ *  wrote. A connector for any other device is refused, and the artifact is
+ *  checked exactly as a reload checks it. */
+export function buildConnectorArtifact(key: string, parsed: ParsedConnector, o: { by: ArtifactBy; at: number; prevV?: number }): Coerced<Artifact> {
+  const { connector, intents, code } = parsed;
+  if (connector.key !== key) return { ok: false, error: `it is written for a ${connector.brand} ${connector.deviceKind}, not this device` };
+  return coerceArtifact({
+    id: connectorArtifactId(key), kind: 'connector', v: (o.prevV ?? 0) + 1,
+    title: `${connector.brand} ${connector.deviceKind}`.replace(/[<>]/g, '').slice(0, 80),
+    data: { connector, intents, ...(code ? { code } : {}) }, by: o.by, at: o.at, status: 'approved',
+  });
 }
 
 /** The key a lamp's connector is stored under (WiZ lamps: "wiz|smart-bulb"). */

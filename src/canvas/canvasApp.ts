@@ -67,7 +67,7 @@ import { createLocalNetworkCheck, BULB_UNREACHABLE_LINE } from './localNetwork';
 import { duplicateBoards, isNativePhoneApp, remoteBoardTarget } from './remoteBoards';
 import { connectedDeviceRows, PHONE_FRESH_MS, DASHBOARD_TITLE, type ConnectedInput, type DeviceRow } from './connectedDevices';
 import { connectorState, createConnectorGate, createUnreachableLampConnector, createWizAwareConnector, isWizDevice, type ApprovedConnector, type BridgeStatus, type CodeRunDeps, type LampConnector } from './wizDevices';
-import { buildConnectorPrompt, CONNECTOR_ROUTE_LINE, CONNECTOR_SENT as CONNECTOR_SENT_WORDS, connectorArtifactId, lampConnectorKey, parseConnectorReply, WIZ_LAMP_IDENTITY } from './connectorTurn';
+import { buildConnectorArtifact, buildConnectorPrompt, CONNECTOR_ROUTE_LINE, CONNECTOR_SENT as CONNECTOR_SENT_WORDS, lampConnectorKey, parseConnectorReply, WIZ_LAMP_IDENTITY } from './connectorTurn';
 import { isPrivateIPv4 } from '../devices/connector';
 import { CODE_CALL_MS, createWorkerSandbox, MAX_CODE_BYTES, type CodeSandbox } from '../devices/connectorCode';
 import { getLanPlugin } from '../devices/native';
@@ -5049,7 +5049,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     }
     // A replay's label follows the reply it really took.
     sent.routeLine = routeOf();
-    const r = parseConnectorReply(full, key);
+    const r = parseConnectorReply(full, WIZ_LAMP_IDENTITY);
     if (!r.ok) {
       settleSwarm();
       const why = `Refused the connector: ${r.error}. Nothing was generated.`;
@@ -5059,8 +5059,8 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     await finishSwarm();
     const { connector, intents, code } = r.value;
     panels.forEngine('gemini').log('replied', `Lamp connector ready · ${connector.actions.length} actions${code ? ` · code ${formatReviewBytes(code.bytes)}` : ''}`);
-    const id = connectorArtifactId(connector.key);
-    const prev = connectorArtifacts.get(connector.key);
+    // Filed under the lamp that was asked about: the model's naming never decides the key.
+    const prev = connectorArtifacts.get(key);
     const title = 'Connect the lamp';
     const card = renderProposalCard(document, {
       id: 'p-connector', title, youAsked: utterance, status: 'changed',
@@ -5070,9 +5070,9 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         reviewDialog.close();
         const by: ArtifactBy = replayRouteIn(sent.routeLine) ? 'replay' : 'gemini';
         // Checked again as the artifact it becomes, exactly as a reload will check it.
-        const art = coerceArtifact({ id, kind: 'connector', v: (prev?.v ?? 0) + 1, title: `${connector.brand} ${connector.deviceKind}`.replace(/[<>]/g, '').slice(0, 80), data: { connector, intents, ...(code ? { code } : {}) }, by, at: Date.now(), status: 'approved' });
+        const art = buildConnectorArtifact(key, r.value, { by, at: Date.now(), prevV: prev?.v });
         if (!art.ok) { say(`Couldn’t keep the connector: ${art.error}. Nothing changed.`, { speak: true }); return; }
-        connectorArtifacts.set(connector.key, art.value);
+        connectorArtifacts.set(key, art.value);
         opts.onConnector?.(art.value);
         syncConnectorLabels();
         say(code ? 'The lamp now runs on the connector code you approved, in a sealed sandbox.' : 'The lamp now runs on the connector you approved.', { speak: true });
