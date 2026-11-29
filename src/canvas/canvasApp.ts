@@ -3412,7 +3412,9 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     const kept = keepRoomDevices(fitted, {
       before,
       answering: roomDeviceHints(),
-      stand: !phoneShell && standReported(),
+      // She connected the gimbal (Yes, Yes): its tile is on the dashboard even
+      // when the iPhone's stand report blinks at that moment (live 29 Nov take).
+      stand: !phoneShell && (standReported() || (gimbalConnected && iphonePaired())),
       utterance,
       dismissed: dismissals.of(frameId, before),
       fit: fitPlan,

@@ -144,10 +144,17 @@ export function createDeviceStore(
         if (brightness !== undefined) fullIntent.brightness = brightness;
         if (volume !== undefined) fullIntent.volume = volume;
 
-        const ack = await Promise.race([
+        const limit = intent.query ? Math.max(timeoutMs, QUERY_TIMEOUT_MS) : state[intent.deviceId]?.cls === 'music' ? Math.max(timeoutMs, MUSIC_TIMEOUT_MS) : timeoutMs;
+        const attempt = () => Promise.race([
           connector.run(fullIntent),
-          new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), intent.query ? Math.max(timeoutMs, QUERY_TIMEOUT_MS) : state[intent.deviceId]?.cls === 'music' ? Math.max(timeoutMs, MUSIC_TIMEOUT_MS) : timeoutMs)),
+          new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), limit)),
         ]);
+        // A lamp that missed one message (WiZ is UDP) gets one more try: a lamp
+        // command sets a state, so sending it twice is safe. Music is not retried.
+        const ack = await attempt().catch((e: unknown) => {
+          if (!isMusic && e instanceof Error && e.message === 'timeout') return attempt();
+          throw e;
+        });
         state[intent.deviceId] = {
           ...state[intent.deviceId],
           ...ack,
