@@ -115,6 +115,9 @@ public class MendcraftSpotifyPlugin: CAPPlugin, CAPBridgedPlugin {
     private var track = ""
     private var artist = ""
     private var connectCalls: [CAPPluginCall] = []
+    /** A connect is in flight: a second one (callback + became-active) would fail it. */
+    private var connecting = false
+    private var lastError = ""
     private lazy var remoteDelegate = RemoteDelegate(owner: self)
 
     private var token: String? {
@@ -136,7 +139,7 @@ public class MendcraftSpotifyPlugin: CAPPlugin, CAPBridgedPlugin {
     private var connected: Bool { appRemote?.isConnected == true }
 
     private func snapshot() -> [String: Any] {
-        return ["available": true, "connected": connected, "playing": connected && playing, "track": track, "artist": artist, "volume": systemVolume()]
+        return ["available": true, "connected": connected, "playing": connected && playing, "track": track, "artist": artist, "volume": systemVolume(), "lastError": lastError]
     }
 
     private func emit() { notifyListeners("playerState", data: snapshot()) }
@@ -152,9 +155,9 @@ public class MendcraftSpotifyPlugin: CAPPlugin, CAPBridgedPlugin {
             if r.isConnected { call.resolve(self.snapshot()); return }
             if let t = self.token {
                 self.connectCalls.append(call)
-                r.connectionParameters.accessToken = t
-                r.connect()
+                self.startConnect(r, t, why: "press")
             } else {
+                NSLog("[MendcraftSpotify] no token: opening Spotify to authorize")
                 // Opens Spotify for the sign-in; it returns through the callback URL.
                 // The play call resolves now: connected:false, authorizing:true.
                 r.authorizeAndPlayURI("") { opened in
@@ -171,21 +174,37 @@ public class MendcraftSpotifyPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let r = appRemote else { return }
         let params = r.authorizationParameters(from: url)
         if let t = params?[SPTAppRemoteAccessTokenKey] {
+            NSLog("[MendcraftSpotify] callback: token received")
             token = t
-            r.connectionParameters.accessToken = t
-            r.connect()
+            startConnect(r, t, why: "callback")
         } else if let err = params?[SPTAppRemoteErrorDescriptionKey] {
+            NSLog("[MendcraftSpotify] callback error: %@", err)
+            lastError = err
             failConnects(err)
+        } else {
+            NSLog("[MendcraftSpotify] callback without token: %@", url.absoluteString.prefix(80).description)
         }
     }
 
     private func reconnectIfNeeded() {
         guard let r = appRemote, !r.isConnected, let t = token else { return }
+        startConnect(r, t, why: "became active")
+    }
+
+    /** Exactly one connect at a time. */
+    private func startConnect(_ r: SPTAppRemote, _ t: String, why: String) {
+        if r.isConnected { resolveConnects(); return }
+        if connecting { NSLog("[MendcraftSpotify] connect (%@) skipped: one is in flight", why); return }
+        connecting = true
+        NSLog("[MendcraftSpotify] connect (%@)", why)
         r.connectionParameters.accessToken = t
         r.connect()
     }
 
     fileprivate func didConnect() {
+        connecting = false
+        lastError = ""
+        NSLog("[MendcraftSpotify] connected")
         appRemote?.playerAPI?.delegate = remoteDelegate
         appRemote?.playerAPI?.subscribe(toPlayerState: { _, _ in })
         appRemote?.playerAPI?.getPlayerState { [weak self] result, _ in
@@ -195,13 +214,15 @@ public class MendcraftSpotifyPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     fileprivate func didFail(_ error: Error?, wasConnecting: Bool) {
+        connecting = false
+        let msg = (error as NSError?).map { "\($0.localizedDescription) [\($0.domain) \($0.code)] \(($0.userInfo[NSUnderlyingErrorKey] as? NSError)?.localizedDescription ?? "")" } ?? "Spotify did not connect"
+        NSLog("[MendcraftSpotify] connect failed: %@", msg)
+        lastError = msg
         emit()
         guard wasConnecting, !connectCalls.isEmpty else { return }
-        // The stored token expired, or Spotify is not running: sign in again
-        // (this also wakes Spotify). The calls resolve not connected.
-        token = nil
-        appRemote?.authorizeAndPlayURI("") { _ in }
-        failConnects(error?.localizedDescription ?? "Spotify did not connect")
+        // No automatic trip back to Spotify (that looped): the press reports
+        // why, and the next press with no token authorizes again.
+        failConnects(msg)
     }
 
     private func resolveConnects() {

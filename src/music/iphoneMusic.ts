@@ -35,7 +35,7 @@ export const IPHONE_NOT_PAIRED_LINE = "The iPhone isn't paired right now. Pair i
 export const NO_SEARCH_NOTE = "The iPhone player can't search yet, so it resumed what Spotify had.";
 /** How long the laptop waits for the iPhone's reply: under the device
  *  store's 3 s press timeout, so the tile says the iPhone didn't answer. */
-export const MUSIC_REPLY_MS = 2800;
+export const MUSIC_REPLY_MS = 9500;
 
 /** One press for the player, without the relay envelope. */
 export type MusicAsk = { op: MusicOp; volume?: number; uri?: string; query?: string };
@@ -89,7 +89,8 @@ export async function runMusicOnPlugin(plugin: NativeSpotifyPlugin | null, ask: 
     try { c = coerceNativeState(await plugin.connect({ clientId })); } catch { return fail(NATIVE_NOT_CONNECTED_LINE, st); }
     if (!c.connected) {
       if (c.error && /not installed/i.test(c.error)) return fail(NO_SPOTIFY_APP_LINE, c);
-      return fail(c.authorizing ? NATIVE_CONNECTING_LINE : NATIVE_NOT_CONNECTED_LINE, c);
+      if (c.authorizing) return fail(NATIVE_CONNECTING_LINE, c);
+      return fail(c.error ? `Spotify on the iPhone didn't connect: ${c.error}. Nothing played.` : NATIVE_NOT_CONNECTED_LINE, c);
     }
     st = c;
   }

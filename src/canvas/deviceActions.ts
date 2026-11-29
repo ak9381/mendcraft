@@ -61,6 +61,8 @@ export const lampOffRefusal = (cur: DeviceState, i: DeviceIntent): boolean =>
 
 /** A "play <query>" turn is a multi-step search-and-play, not a quick ack. */
 export const QUERY_TIMEOUT_MS = 15000;
+/** A music press may wait on the iPhone connecting to Spotify. */
+export const MUSIC_TIMEOUT_MS = 10000;
 
 const hex = (c: { r: number; g: number; b: number }): string =>
   `#${[c.r, c.g, c.b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
@@ -144,7 +146,7 @@ export function createDeviceStore(
 
         const ack = await Promise.race([
           connector.run(fullIntent),
-          new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), intent.query ? Math.max(timeoutMs, QUERY_TIMEOUT_MS) : timeoutMs)),
+          new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), intent.query ? Math.max(timeoutMs, QUERY_TIMEOUT_MS) : state[intent.deviceId]?.cls === 'music' ? Math.max(timeoutMs, MUSIC_TIMEOUT_MS) : timeoutMs)),
         ]);
         state[intent.deviceId] = {
           ...state[intent.deviceId],
