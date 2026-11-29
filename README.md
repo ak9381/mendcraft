@@ -95,10 +95,18 @@ flowchart LR
   F --> G[You approve, or reject]
 ```
 
-The models write data, never code that runs: a board, a floor plan, a lamp
-connector (the lamp's protocol as data, run by a fixed interpreter) or a
-language pack. Each one is checked against a fixed schema when it is made and
-again every time it loads.
+The models write data: a board, a floor plan, a lamp connector (the lamp's
+protocol as data, run by a fixed interpreter) or a language pack. Each one is
+checked against a fixed schema when it is made and again every time it loads.
+
+The one place a model writes code is a device connector. Next to the connector
+data, Gemini can write a small `on(intent, params)` handler. Mendcraft checks
+it with a strict scanner (no network, imports, eval, globals, loops or timers,
+4 KB at most), shows the source on the review card, and runs it only after you
+approve, in a fresh Web Worker sandbox with network and eval switched off and
+a 200 ms limit. Every request the code returns still goes through the
+connector checks (private network only, allowed ports) before anything reaches
+a device. Details: [docs/CONNECTOR-CODE.md](docs/CONNECTOR-CODE.md).
 
 **Models by platform**
 
@@ -331,7 +339,7 @@ npm run wiz-bridge           # optional: a real WiZ bulb on your network; prints
 | --- | --- |
 | [src/ai](src/ai) | Firebase AI Logic setup and both models (`hybrid.ts`), redaction, the 2 s cloud backup, the Apple model bridge, byte counting (`cloudFetchWatch.ts`) |
 | [src/canvas](src/canvas) | The canvas: turns, engine choice, surface plan and gate, review cards, engine bar, tiles, gestures, phone join, judges tour, replay engine |
-| [src/devices](src/devices) | Connectors as data and their interpreter, transport rules, WiZ client, device identify, gimbal follow |
+| [src/devices](src/devices) | Connectors as data and their interpreter, sandboxed connector code (connectorCode.ts), transport rules, WiZ client, device identify, gimbal follow |
 | [src/plan](src/plan) | Floor plan document, geometry, door check, 3D, DXF export |
 | [src/firebase](src/firebase) | Firebase app, App Check, debug token, Remote Config, telemetry |
 | [src/music](src/music) | Spotify sign-in (PKCE) and Web API, music controls |
