@@ -33,8 +33,8 @@ Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 1
 [Features](#features) · [Privacy](#privacy) ·
 [What was verified where](#what-was-verified-where) ·
 [Run it locally](#run-it-locally) · [Repo map](#repo-map) ·
-[Platforms](#platforms) ·
-[Prior work](#prior-work) ·
+[Platforms](#platforms) · [Measured](#measured) · [Roadmap](#roadmap) ·
+[Built during the hackathon](#built-during-the-hackathon) ·
 [License](#license)
 
 ---
@@ -99,6 +99,8 @@ flowchart LR
 The models write data: a board, a floor plan, a lamp connector (the lamp's
 protocol as data, run by a fixed interpreter) or a language pack. Each one is
 checked against a fixed schema when it is made and again every time it loads.
+
+### What Gemini writes, and where it runs
 
 The one place a model writes code is a device connector. Next to the connector
 data, Gemini can write a small `on(intent, params)` handler. Mendcraft checks
@@ -408,6 +410,30 @@ shells on iOS and Android.
 
 ---
 
+## Measured
+
+Every number below was read off the app's own receipts and AI monitor during the
+28 and 29 Nov 2026 shoot on real devices, or from the test suite.
+
+| What | Result |
+|---|---|
+| Gemini Nano's first draft of the dashboard, on the laptop | 0 B sent |
+| Dashboard improved by Gemini (your words and 3 device names) | 8.0 KB sent |
+| From the sentence being heard to the dashboard built | 51.2 s (the app's own timer) |
+| Connecting the lamp by pointing | one photo, 35.9 KB, not video |
+| Floor plan door check | 4 doors flagged under the 815 mm minimum |
+| Kannada language pack (English labels only were sent) | 2.5 KB sent |
+| Gemini-written connector code on the real lamp | 993 B, passed every check, ran in the sandbox, lamp switched off |
+| Automated tests | 5,336 passing, plus a real-Chrome end-to-end run (CI on every push) |
+
+## Roadmap
+
+- Let Gemini test the connector code it writes against a simulated device before
+  it reaches you for approval, so more kinds of devices can join.
+- More languages, starting with the Indian languages my family speaks.
+- Test it with older adults and people with arthritis, starting with my mom.
+- Ship the iPhone app through TestFlight so anyone can install it.
+
 ## Limitations
 
 - Not tested with users yet.
@@ -418,7 +444,7 @@ shells on iOS and Android.
 
 ---
 
-## Prior work
+## Built during the hackathon
 
 None. The first commit is from 12 Nov 2026, and everything was built during the
 hackathon. The only starting point was the `create-vite` vanilla-ts starter
