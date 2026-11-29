@@ -3,8 +3,19 @@
 **Start here, no setup:** https://mendcraft.web.app/judges plays a tour on
 the real canvas by itself. The AI answers are prepared replies and the lamp,
 speaker, stand and phones are simulated; a badge says "Demo · prepared AI
-answers · simulated devices" the whole time. No camera, no microphone, no keys.
-Press **Try it live** to open the real canvas.
+answers · simulated devices" the whole time. At the approve, lamp and gimbal
+steps a "Real room" card plays short clips of our own footage, labelled "Real
+room · our footage, 28–29 Nov". No microphone, no keys. Press **Try it live** to
+open the real canvas.
+
+**Optional, with the camera:** the last tour step, "Now try it with your hands"
+(or the **Try with your hands** button in the tour controls), asks first and
+starts the camera only when you press **Turn on camera**. Close other tabs
+using the camera first. A checklist is then ticked by the real hand pipeline:
+open palm moves the cursor, a quick fist taps "Tap me", hold a fist to move a
+board, two fists to zoom, right thumbs up approves a prepared review. It ends
+with "You just used Mendcraft without touching anything." If the camera is busy
+or blocked it says so and offers **Try again**. Skipping it is fine.
 
 **Live app:** https://mendcraft.web.app (opens the canvas).
 **No account, login or credentials are needed.** Mendcraft asks for the

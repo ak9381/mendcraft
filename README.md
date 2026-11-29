@@ -44,9 +44,17 @@ Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 1
 1. **No setup:** open **https://mendcraft.web.app/judges** in desktop Chrome.
    It plays a tour on the real canvas by itself. The AI answers are prepared
    replies and the lamp, speaker, stand and phones are simulated. A badge says
-   "Demo · prepared AI answers · simulated devices" the whole time. No camera,
-   no microphone, no keys. Press **Try it live** at any point to open the real
-   canvas.
+   "Demo · prepared AI answers · simulated devices" the whole time. At the
+   approve, lamp and gimbal steps a "Real room" card plays a short clip of our
+   own footage from 28 and 29 Nov. No microphone, no keys, and no camera unless
+   you choose the optional last step, "Now try it with your hands" (also a
+   **Try with your hands** button in the tour controls). The camera starts only
+   when you press **Turn on camera**, then a five item checklist is ticked by
+   the real hand pipeline: palm moves the cursor, fist tap on "Tap me", hold a
+   fist to move a board, two fists to zoom, right thumbs up approves a prepared
+   review. Close other tabs using the camera first; if it is busy or blocked
+   the tour says so and offers **Try again**. Press **Try it live** at any
+   point to open the real canvas.
 2. **Live app:** open **https://mendcraft.web.app** in desktop Chrome with
    Gemini Nano turned on (`chrome://flags`, "Gemma 4 for Built-in AI", then
    relaunch). Without Nano it still works on Gemini and says so on screen.
