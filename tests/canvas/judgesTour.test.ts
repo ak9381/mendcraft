@@ -3,7 +3,7 @@
 // itself on prepared replies and simulated devices, says so the whole time,
 // asks no live model and joins no relay, and reaches its last step.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 
 // No WebGL in happy-dom: "make it 3D" gets a stand-in view.
 vi.mock('../../src/plan/extrude3d', async (orig) => {
@@ -23,6 +23,7 @@ import { mountCanvas, type CanvasHandle } from '../../src/canvas/canvasApp';
 import { createReplayEngines, fixtureDevices, REPLAY_ROUTE, WRITTEN_ROUTE } from '../../src/canvas/replayEngine';
 import { canvasBootFlags, JUDGES_TOUR_URL, LIVE_CANVAS_URL } from '../../src/canvas/bootFlags';
 import { createTourPlayer, loadTourReplies, pacedEngines, TOUR_DEVICES, TOUR_END_LINE, TOUR_STEPS, tourAllRecorded, tourBadgeText, type TourStep } from '../../src/canvas/tour';
+import { createRealRoomCard, REAL_ROOM_CLIPS, REAL_ROOM_LABEL } from '../../src/canvas/tourRealRoom';
 import { ENGINE_LABEL, makerLabel, PREPARED_REPLY_LABEL, setReplayPrepared } from '../../src/canvas/artifactsSheet';
 // @ts-expect-error — a plain .mjs shared with the e2e scripts
 import { JOURNEY_DEVICES } from '../../scripts/journey.lib.mjs';
@@ -166,6 +167,122 @@ describe('the player: Pause, Play, Next, Restart, her click', () => {
   });
 });
 
+describe('the Real room card: our footage beside the simulated steps', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+
+  it('the lamp, gimbal, phone and dashboard steps name their real clip; the others none', () => {
+    const by = Object.fromEntries(TOUR_STEPS.map((s) => [s.caption, s.realRoom ?? null]));
+    const find = (re: RegExp) => Object.entries(by).find(([c]) => re.test(c))?.[1];
+    expect(find(/^The lamp tile: Power, then Full brightness/)).toBe('lamp');
+    expect(find(/^The gimbal tile: Follow me/)).toBe('gimbal');
+    expect(find(/^Two simulated phones join/)).toBe('phone-board');
+    expect(find(/^Nothing changes until you approve/)).toBe('desk');
+    expect(find(/^The speaker tile/)).toBeNull();
+    expect(find(/^“Draw the floor plan”/)).toBeNull();
+  });
+
+  it('every clip ships as a small silent MP4 + WebM with a still poster, same origin', () => {
+    const files = readdirSync('public/tour');
+    for (const id of Object.keys(REAL_ROOM_CLIPS)) {
+      for (const ext of ['mp4', 'webm', 'jpg']) {
+        expect(files, `${id}.${ext}`).toContain(`${id}.${ext}`);
+        expect(statSync(`public/tour/${id}.${ext}`).size, `${id}.${ext}`).toBeLessThanOrEqual(600 * 1024);
+      }
+    }
+    // Nothing else in the folder ships.
+    expect(files.sort()).toEqual(Object.keys(REAL_ROOM_CLIPS).flatMap((id) => [`${id}.jpg`, `${id}.mp4`, `${id}.webm`]).sort());
+    const csp = JSON.stringify(JSON.parse(readFileSync('firebase.json', 'utf8')));
+    expect(csp).toMatch(/media-src 'self'/);
+  });
+
+  it('the card shows the right clip and label on the right steps, follows Pause, and goes at the end', async () => {
+    const root = document.createElement('div'); document.body.append(root);
+    const seen: (string | null)[] = [];
+    const steps: TourStep[] = [
+      { caption: 'plain', async run(c) { seen.push(document.querySelector<HTMLElement>('.mc-realroom:not([hidden])')?.dataset.clip ?? null); await c.hold(10); } },
+      { caption: 'lamp', realRoom: 'lamp', async run(c) { seen.push(document.querySelector<HTMLElement>('.mc-realroom:not([hidden])')?.dataset.clip ?? null); await c.hold(150); } },
+      { caption: 'gimbal', realRoom: 'gimbal', async run(c) { seen.push(document.querySelector<HTMLElement>('.mc-realroom:not([hidden])')?.dataset.clip ?? null); await c.hold(10); } },
+    ];
+    const card = createRealRoomCard(document, { reducedMotion: () => false });
+    const p = createTourPlayer({ root, steps, badge: 'b', paired: () => true, sleep: tick, realRoom: card });
+    const run = p.start();
+    await vi.waitFor(() => expect(seen).toEqual([null, 'lamp']));
+    const el = document.querySelector<HTMLElement>('.mc-realroom')!;
+    expect(el.querySelector('.mc-realroom-label')?.textContent).toBe('Real room · our footage, 28–29 Nov');
+    expect(REAL_ROOM_LABEL).toBe('Real room · our footage, 28–29 Nov');
+    expect(el.querySelector('.mc-realroom-caption')?.textContent).toBe(REAL_ROOM_CLIPS.lamp.caption);
+    const v = el.querySelector('video')!;
+    expect(v.muted).toBe(true);
+    for (const a of ['muted', 'playsinline', 'loop', 'autoplay']) expect(v.hasAttribute(a), a).toBe(true);
+    expect(v.getAttribute('poster')).toBe('/tour/lamp.jpg');
+    expect([...v.querySelectorAll('source')].map((s) => [s.getAttribute('src'), s.getAttribute('type')]))
+      .toEqual([['/tour/lamp.webm', 'video/webm'], ['/tour/lamp.mp4', 'video/mp4']]);
+    // The card sits outside the tour panel (never covers its controls), and a
+    // click on it does nothing: the tour keeps playing.
+    expect(document.querySelector('.mc-tour')!.contains(el)).toBe(false);
+    el.click();
+    el.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(p.isPaused()).toBe(false);
+    const pause = vi.spyOn(v, 'pause');
+    p.pause();
+    expect(pause).toHaveBeenCalled();
+    p.play();
+    await run;
+    expect(seen).toEqual([null, 'lamp', 'gimbal']);
+    // The end: no card.
+    expect(el.hidden).toBe(true);
+    expect(el.querySelector('video')).toBeNull();
+    p.destroy();
+    expect(document.querySelector('.mc-realroom')).toBeNull();
+  });
+
+  it('the card steps aside when the button the tour presses is under it, and comes back next step', () => {
+    const card = createRealRoomCard(document, { reducedMotion: () => true });
+    card.show('lamp');
+    const el = document.querySelector<HTMLElement>('.mc-realroom')!;
+    el.getBoundingClientRect = () => ({ left: 16, top: 400, right: 252, bottom: 700, width: 236, height: 300 }) as DOMRect;
+    card.avoid({ left: 600, top: 100, right: 700, bottom: 140 });
+    expect(el.classList.contains('is-clear')).toBe(false);
+    card.avoid({ left: 200, top: 500, right: 300, bottom: 540 });
+    expect(el.classList.contains('is-clear')).toBe(true);
+    card.show('gimbal');
+    expect(el.classList.contains('is-clear')).toBe(false);
+    card.destroy();
+  });
+
+  it('reduced motion: the still poster, no video', () => {
+    const card = createRealRoomCard(document, { reducedMotion: () => true });
+    card.show('gimbal');
+    const el = document.querySelector<HTMLElement>('.mc-realroom')!;
+    expect(el.hidden).toBe(false);
+    expect(el.querySelector('video')).toBeNull();
+    const img = el.querySelector('img')!;
+    expect(img.getAttribute('src')).toBe('/tour/gimbal.jpg');
+    expect(img.getAttribute('alt')).toBe(REAL_ROOM_CLIPS.gimbal.caption);
+    // The default reads the media query.
+    const mm = vi.fn(() => ({ matches: true }));
+    vi.stubGlobal('matchMedia', mm);
+    try {
+      card.destroy();
+      const c2 = createRealRoomCard(document);
+      c2.show('lamp');
+      expect(document.querySelector('.mc-realroom video')).toBeNull();
+      expect(document.querySelector('.mc-realroom img')?.getAttribute('src')).toBe('/tour/lamp.jpg');
+      expect(mm).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)');
+      c2.destroy();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('outside tour mode there is no card: only the tour chunk loads it', () => {
+    const importers = (dir: string): string[] => readdirSync(dir, { recursive: true }).map(String)
+      .filter((f) => /\.ts$/.test(f) && readFileSync(`${dir}/${f}`, 'utf8').includes('tourRealRoom'));
+    expect(importers('src').filter((f) => f !== 'canvas/tourRealRoom.ts')).toEqual(['canvas/tour.ts']);
+    const main = readFileSync('src/canvas/canvasMain.ts', 'utf8');
+    expect(main).toContain("const tourMod = tourOn ? await import('./tour') : null;");
+    expect(main).not.toMatch(/import .*from '\.\/tour'/);
+  });
+});
+
 describe('the whole tour on the real canvas', () => {
   let handle: CanvasHandle | null = null;
   afterEach(() => { handle?.destroy(); handle = null; document.body.innerHTML = ''; vi.unstubAllGlobals(); setReplayPrepared(false); });
@@ -200,9 +317,12 @@ describe('the whole tour on the real canvas', () => {
     expect(document.querySelector('.mc-tour-badge')?.textContent).toBe('Demo · prepared AI answers · simulated devices');
     const engines: string[] = [];
     const langs = new Set<string>();
+    const clips = new Set<string>();
     const watch = setInterval(() => {
       reached.push(p.step());
       langs.add(document.documentElement.lang);
+      const clip = document.querySelector<HTMLElement>('.mc-realroom:not([hidden])')?.dataset.clip;
+      if (clip) clips.add(`${p.step()}:${clip}`);
       const chip = root.querySelector('.mc-review-dialog:not([hidden]) .mc-review-engine')?.textContent;
       if (chip && !engines.includes(chip)) engines.push(chip);
     }, 50);
@@ -232,6 +352,8 @@ describe('the whole tour on the real canvas', () => {
     expect(heads.length).toBeGreaterThan(0);
     for (const t of heads) expect(t).toMatch(/^Demo · prepared reply · /);
     expect(root.textContent).not.toContain('Replay · recorded reply');
+    // The Real room card came up beside its steps (1 phones, 3 approve, 4 lamp, 6 gimbal).
+    expect([...clips].sort()).toEqual(['0:phone-board', '2:desk', '3:lamp', '5:gimbal']);
     // (e) the end.
     expect(document.querySelector('.mc-tour-end-line')?.textContent).toBe(TOUR_END_LINE);
     // No model, relay or device call left the page.

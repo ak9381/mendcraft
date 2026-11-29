@@ -2220,3 +2220,28 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
 .mc-tour-end-line { margin: 0; font-size: 20px; font-weight: 650; }
 .mc-tour-end .mc-tour-live { min-height: 44px; padding: 0 18px; font-size: 16px; }
 .mc-tour-typing { box-shadow: 0 0 0 3px rgb(232 163 60 / 0.45); }
+/* The tour's "Real room" card (tourRealRoom.ts): bottom left, above the zoom
+   controls and clear of the tour panel (bottom right). A short silent clip of
+   the real moment. */
+.mc-realroom {
+  position: fixed; left: 16px; bottom: 92px; z-index: 10040; margin: 0;
+  width: 236px; box-sizing: border-box; padding: 8px 8px 9px;
+  transition: opacity 160ms ease-out;
+  display: flex; flex-direction: column; gap: 6px;
+  border-radius: 14px; border: 1px solid rgb(0 0 0 / 0.12);
+  background: rgb(255 255 255 / 0.96); color: #1F1A14;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+  font: 12px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.mc-realroom[hidden] { display: none; }
+/* A button the tour is about to press sits under the card: step aside. */
+.mc-realroom.is-clear { opacity: 0; visibility: hidden; }
+.mc-realroom-label { margin: 0; align-self: flex-start; padding: 2px 8px; border-radius: 999px;
+  background: #1F1A14; color: #FFFFFF; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.mc-realroom-media { border-radius: 9px; overflow: hidden; background: #2A251F; }
+.mc-realroom-media video, .mc-realroom-media img {
+  display: block; width: 100%; height: auto; max-height: min(240px, 32vh); object-fit: cover;
+}
+.mc-realroom-caption { margin: 0; color: #4A453D; text-wrap: pretty; }
+/* No room beside the tour panel: the card stays out of the way. */
+@media (max-width: 640px), (max-height: 600px) { .mc-realroom { display: none; } }

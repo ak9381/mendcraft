@@ -8,6 +8,7 @@
 import type { EngineId, SurfaceEngine } from './aiTurn';
 import type { TurnKind } from './replayEngine';
 import { LIVE_CANVAS_URL } from './bootFlags';
+import { createRealRoomCard, type RealRoomCard, type RealRoomClipId } from './tourRealRoom';
 
 /** The simulated devices of the tour: the journey's SIM fixtures
  *  (scripts/journey.lib.mjs JOURNEY_DEVICES; a test keeps them equal), so
@@ -106,7 +107,13 @@ export interface TourCtx {
   root: HTMLElement;
 }
 
-export interface TourStep { caption: string; run(c: TourCtx): Promise<void> }
+export interface TourStep {
+  caption: string;
+  run(c: TourCtx): Promise<void>;
+  /** The real moment this simulated step stands for: a clip of our footage
+   *  shown in the "Real room" card while the step runs. */
+  realRoom?: RealRoomClipId;
+}
 
 const LAMP = 'lamp-wiz-lamp-1';
 const SPEAKER = 'music-speaker-sim';
@@ -114,7 +121,7 @@ const GIMBAL = 'gimbal-tile';
 const tileOn = (root: HTMLElement, key: string): boolean => !!root.querySelector(`[data-mc-tile="${key}"]`);
 
 export const TOUR_STEPS: readonly TourStep[] = [
-  { caption: 'Two simulated phones join the laptop (one has a gimbal stand).', async run(c) {
+  { caption: 'Two simulated phones join the laptop (one has a gimbal stand).', realRoom: 'phone-board', async run(c) {
     await c.type('connect devices');
     await c.until(() => c.paired(), 15000);
     await c.hold(2500);
@@ -123,13 +130,13 @@ export const TOUR_STEPS: readonly TourStep[] = [
     await c.type('Build me a dashboard to control all my devices');
     await c.review();
   } },
-  { caption: 'Nothing changes until you approve. The review shows the plan and a receipt of what left the device.', async run(c) {
+  { caption: 'Nothing changes until you approve. The review shows the plan and a receipt of what left the device.', realRoom: 'desk', async run(c) {
     await c.hold(3500);
     await c.approve();
     await c.until(() => tileOn(c.root, GIMBAL), 8000);
     await c.hold(2500);
   } },
-  { caption: 'The lamp tile: Power, then Full brightness (simulated lamp).', async run(c) {
+  { caption: 'The lamp tile: Power, then Full brightness (simulated lamp).', realRoom: 'lamp', async run(c) {
     await c.press(LAMP, 'Power');
     await c.hold(1800);
     await c.press(LAMP, 'Full');
@@ -139,7 +146,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     await c.press(SPEAKER, 'Next');
     await c.hold(2800);
   } },
-  { caption: 'The gimbal tile: Follow me (asks the simulated iPhone on its stand).', async run(c) {
+  { caption: 'The gimbal tile: Follow me (asks the simulated iPhone on its stand).', realRoom: 'gimbal', async run(c) {
     await c.press(GIMBAL, 'Follow me');
     await c.hold(2800);
   } },
@@ -196,6 +203,8 @@ export interface TourPlayerOptions {
   onEnd?: () => void;
   /** A step failed (its error); the tour moves on. */
   onError?: (step: number, err: unknown) => void;
+  /** The "Real room" card (default: a new one; tests pass their own). */
+  realRoom?: RealRoomCard;
 }
 
 export interface TourPlayer {
@@ -240,12 +249,14 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   const pauseBtn = el.querySelector<HTMLButtonElement>('.mc-tour-pause')!;
   const nextBtn = el.querySelector<HTMLButtonElement>('.mc-tour-next')!;
   doc.body.append(el);
+  const realRoom = o.realRoom ?? createRealRoomCard(doc);
 
   function render(): void {
     pauseBtn.textContent = paused ? 'Play' : 'Pause';
     pauseBtn.setAttribute('aria-pressed', String(paused));
     nextBtn.disabled = done;
     el.classList.toggle('is-paused', paused);
+    realRoom.setPaused(paused);
   }
   const setPaused = (p: boolean): void => { if (paused !== p) { paused = p; render(); } };
   pauseBtn.addEventListener('click', () => setPaused(!paused));
@@ -285,6 +296,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   /** Ring a button for a moment before the tour presses it. Inline styles:
    *  tile buttons sit in shadow roots the page's CSS does not reach. */
   async function point(b: HTMLElement, ms: number): Promise<void> {
+    if (typeof b.getBoundingClientRect === 'function') realRoom.avoid(b.getBoundingClientRect());
     const was = { outline: b.style.outline, offset: b.style.outlineOffset, shadow: b.style.boxShadow };
     b.classList.add('mc-tour-point');
     b.style.outline = '3px solid #E8A33C';
@@ -360,6 +372,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
 
   function end(): void {
     done = true;
+    realRoom.show(null);
     caption.textContent = '';
     const card = doc.createElement('div');
     card.className = 'mc-tour-end';
@@ -379,6 +392,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
         index = i;
         rush = false;
         caption.textContent = `Step ${i + 1} of ${steps.length} · ${steps[i]!.caption}`;
+        realRoom.show(steps[i]!.realRoom ?? null);
         try { await steps[i]!.run(ctx); } catch (err) { o.onError?.(i, err); }
         // A paused tour stays on this step until Play (or Next).
         while (paused && !rush && !gone) await sleep(80);
@@ -395,6 +409,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
       gone = true;
       o.root.removeEventListener('pointerdown', userInput, true);
       o.root.removeEventListener('keydown', userInput, true);
+      realRoom.destroy();
       el.remove();
     },
   };
