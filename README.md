@@ -21,7 +21,7 @@ approve.
 ![The dashboard Mendcraft built from one sentence: lamp, gimbal and speaker tiles, with "Done: dashboard"](docs/screens/hero.jpg)
 
 <sub>A real frame from the demo video: the dashboard Nano drafted and Gemini improved,
-with the lamp on at 60 % and a tracked hand pointing at Power.</sub>
+right after I approved it (29 Nov, laptop screen recording).</sub>
 
 **Demo video:** VIDEO_URL
 
@@ -49,6 +49,19 @@ Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 1
 | Door check: four doors under the 815 mm clear width minimum | "show 3D": the same plan, drawn locally, 0 B sent | Kannada pack review: only the English labels went to Gemini (2.5 KB) |
 
 All six are frames from the demo video, recorded on the real laptop on 29 Nov 2026.
+
+**In the real room**
+
+| Gesture, real lamp | iPhone on the gimbal follows my hand | Pointing: one photo | A board arrives on a phone | The desk |
+| --- | --- | --- | --- | --- |
+| [![Open palm in front of the laptop, the lamp lit beside it](docs/screens/10-glasses-gesture-lamp-on.jpg)](docs/screens/10-glasses-gesture-lamp-on.jpg) | [![The iPhone on the gimbal turning toward my pointing hand, two frames 2 s apart](docs/screens/11-gimbal-follows-hand.jpg)](docs/screens/11-gimbal-follows-hand.jpg) | [![The iPhone's photo card: smart bulb recognised, 35.9 KB to Gemini](docs/screens/12-pointing-one-photo.jpg)](docs/screens/12-pointing-one-photo.jpg) | [![Board 1 on the Android phone with the Moved from laptop badge](docs/screens/13-board-arrives-on-phone.jpg)](docs/screens/13-board-arrives-on-phone.jpg) | [![Laptop, lit lamp and the iPhone on the gimbal together](docs/screens/14-laptop-lamp-gimbal.jpg)](docs/screens/14-laptop-lamp-gimbal.jpg) |
+| From my glasses: a hand gesture, and the real lamp is on | Two frames 2 s apart: the phone turns with my hand | The one photo the iPhone sent: 35.9 KB, only the answer went to the laptop | Board 1 moved from the laptop to the Android phone | Laptop, lamp, and the iPhone on the gimbal |
+
+<sub>All eleven pictures are real frames from our own footage, shot on 28 and 29 Nov 2026. Nothing here is a render or a mock-up.
+The top row comes from the laptop's screen recordings and the AI monitor capture. In the second row, 10, 11 and 14 are from my
+camera glasses (point of view), 12 is the iPhone's screen recording and 13 is the Android phone's screen recording. Frames are cropped,
+gently brightened where the room was dim, and blurred where they showed a face, a brand name or a logo. Take, timecode and date for
+every image: [docs/screens/README.md](docs/screens/README.md).</sub>
 
 1. **No setup:** open **https://mendcraft.web.app/judges** in desktop Chrome.
    It plays a tour on the real canvas by itself. The AI answers are prepared
