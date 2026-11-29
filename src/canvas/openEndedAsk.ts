@@ -47,6 +47,10 @@ const ADV = String.raw`(?:(?:just|now|already|also|since|indeed|finally|really|e
 const OBJ_PHRASE = String.raw`(?:\s+(?:on|off|up|down|in|out|back|over))?(?:\s+(?:${DET}))*(?:\s+[\w’'-]+)?\s+(?:${OBJ})\b`;
 const OBJ_ONLY = String.raw`(?:\s+(?:${DET}))*(?:\s+[\w’'-]+)?\s+(?:${OBJ})\b`;
 const FUTURE = String.raw`\b(?:I\s*(?:['’]ll|\s+will|\s+shall|['’]m\s+going\s+to|\s+am\s+going\s+to|['’]m\s+gonna|['’]d\s+(?:be\s+(?:glad|happy|delighted)\s+to|love\s+to)|\s+would\s+(?:be\s+(?:glad|happy|delighted)\s+to|love\s+to)|\s+can)|let\s+me|allow\s+me\s+to)\s+(?:go\s+ahead\s+and\s+|now\s+|just\s+|quickly\s+)?`;
+/** Actions outside the app that chat must never offer. */
+/** Reaching a person or a shop (no "find" / "look up": "I can help you find some" is talk). */
+const OFFER_REACH = String.raw`call|dial|ring|phone|text|message|email|e-mail|send|book|order|buy|remind|schedule|contact|reach\s+out\s+to|get\s+in\s+touch`;
+const OFFER_OUTSIDE = String.raw`find|look\s+up|search(?:\s+for)?|call|dial|ring|phone|text|message|email|e-mail|send|book|order|buy|remind|schedule|contact|reach\s+out\s+to|get\s+(?:in\s+touch|hold)`;
 const PROMISES: RegExp[] = [
   new RegExp(String.raw`${FUTURE}(?!put\s+it\s+(?:this|that|another)\s+way)(?:${ACT})${OBJ_PHRASE}`, 'i'), // "Let me put it this way" is talk
   new RegExp(String.raw`${FUTURE}(?:do|handle|take\s+care\s+of|sort\s+out)\s+(?:that|it|this)\b`, 'i'),
@@ -55,6 +59,11 @@ const PROMISES: RegExp[] = [
   /\bI\s*(?:['’]ve|\s+have)\s+got\s+(?:it|that|this|you\s+covered)\b/i,
   new RegExp(String.raw`\bI\s*(?:['’]m|\s+am)\s+(?:now\s+|just\s+)?(?:${ACTING})${OBJ_PHRASE}`, 'i'),
   /\bI\s*(?:['’]m|\s+am)\s+on\s+it\b/i,
+  // An offer of something outside the app ("Can I help you find her contact
+  // information?", "Would you like me to send her a message?"): chat can't.
+  new RegExp(String.raw`\b(?:can|could|shall|should|may)\s+I\s+(?:help\s+(?:you\s+)?(?:to\s+)?)?(?:${OFFER_OUTSIDE})\b`, 'i'),
+  new RegExp(String.raw`\bI\s*(?:can|could|['’]d\s+be\s+(?:glad|happy)\s+to)\s+help\s+(?:you\s+)?(?:to\s+)?(?:${OFFER_REACH})\b`, 'i'),
+  new RegExp(String.raw`\b(?:would|do)\s+you\s+(?:like|want)\s+me\s+to\s+(?:${OFFER_OUTSIDE})\b`, 'i'),
   /(?:^|[.!?]\s*)(?:all\s+)?done\s*[.!]/i,
   /\b(?:consider\s+it\s+done|there\s+you\s+go|coming\s+right\s+up)\b/i,
   // a claim in the passive: "Your study has been added", "The study is now next to…"
