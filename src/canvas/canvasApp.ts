@@ -31,6 +31,7 @@ import { cleanReply, createSentenceFeed } from './liveReply';
 import { replyTrace } from '../ai/replyTrace';
 import { breakEngine, breakPrompt, impossibleAttempt, runBreakTurn, type Attempt } from './tryToBreak';
 import { createPairFirst, DISCONNECT_ARM_MS, pairedRowHtml } from './pairedRow';
+import { stripCloudTail } from './longFrameLog';
 import { createGimbalAsk, GIMBAL_ASK_CANCEL } from './gimbalAsk';
 import { mountAskCard } from './askCard';
 import { askFirst, askLine, choicesFor, choicesSpoken, CHOICES_LINE, isCommand, pickChoice, SAY_AGAIN_LINE, SOMETHING_ELSE, decideIntent, INTENT_CONSTRAINT, INTENT_WAIT_MS, INTENT_WORKING_LINE, intentPrompt, parseIntent, understoodLine, type IntentAction } from './intentRouter';
@@ -629,7 +630,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   // (minus the bytes tail, which the bar shows from the ledger) into the bar.
   const swarmPillEl = swarmEl.querySelector<HTMLElement>('.mc-swarm-pill');
   const swarmPillObserver = engineBar && swarmPillEl && typeof MutationObserver !== 'undefined'
-    ? new MutationObserver(() => engineBar.setAgents(swarmPillEl.hidden ? '' : (swarmPillEl.textContent ?? '').replace(/\s*·\s*[^·]*to cloud\s*$/, '')))
+    ? new MutationObserver(() => engineBar.setAgents(swarmPillEl.hidden ? '' : stripCloudTail(swarmPillEl.textContent ?? '')))
     : null;
   if (swarmPillObserver && swarmPillEl) swarmPillObserver.observe(swarmPillEl, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
   // ---- cross-device screen arrangement + edge tile transfer ----------------

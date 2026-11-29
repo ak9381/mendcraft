@@ -2,6 +2,9 @@
 import '../style.css';
 import './canvas.css';
 import { mountCanvas } from './canvasApp';
+import { startLongFrameLog } from './longFrameLog';
+
+startLongFrameLog();
 import { autoHandsFromSearch } from './canvasHands';
 import { isPhoneCanvasShell } from './iphoneShell';
 import { applyGuestSnapshot, createSnapshotOrder, phoneRouteBadge, startPhoneLookToEdit } from './phoneCanvasRuntime';
