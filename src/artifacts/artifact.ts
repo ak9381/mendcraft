@@ -8,6 +8,7 @@ import { cleanTitle, type FrameKind } from '../canvas/frames';
 import { sanitizePlanDoc } from '../canvas/planDocs';
 import { coerceLanguagePack } from '../canvas/languagePack';
 import { coerceConnector, slug, type ConnectorSource } from '../devices/connector';
+import { checkConnectorCode, type ConnectorCode } from '../devices/connectorCode';
 import { coerceIntentMapNotes } from '../devices/intentMap';
 import { coerceNextSteps } from '../canvas/nextSteps';
 
@@ -146,7 +147,16 @@ function coerceConnectorData(data: Record<string, unknown>): Coerced<Record<stri
   // The intent map is checked against the connector it names.
   const { map, dropped } = coerceIntentMapNotes(data.intents, c);
   if (!Object.keys(map).length) return bad('the intent map names no action the connector has');
-  return { ok: true, value: { connector: c, intents: map }, ...(dropped.length ? { notes: dropped.map((d) => `Left out of a connector's intent map: ${d}.`) } : {}) };
+  // Approved connector code is checked again on every load, exactly as
+  // before review: code that no longer passes is not the code she approved.
+  let code: ConnectorCode | undefined;
+  if (data.code !== undefined) {
+    const rc = isObj(data.code) ? data.code : {};
+    const cc = checkConnectorCode(rc.source);
+    if (!cc.ok) return bad(`the connector code failed its check: ${cc.error}`);
+    code = cc.code;
+  }
+  return { ok: true, value: { connector: c, intents: map, ...(code ? { code } : {}) }, ...(dropped.length ? { notes: dropped.map((d) => `Left out of a connector's intent map: ${d}.`) } : {}) };
 }
 
 function coerceSteps(data: Record<string, unknown>): Coerced<Record<string, unknown>> {

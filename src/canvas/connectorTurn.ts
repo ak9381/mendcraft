@@ -1,9 +1,13 @@
 // The lamp CONNECTOR turn: Gemini writes, once, how to talk to a lamp, as
 // DATA (named actions, each one allow-listed request) plus an intent map
-// (which action each canvas request runs). She reviews it; Approve stores it
-// as a `connector-<slug(key)>` artifact. Nothing in it is ever executed: the
-// fixed interpreter (connector.ts planRequest) and transport
-// (connectorTransport.ts) are the only code that act on it.
+// (which action each canvas request runs), and, next to it, CODE: a small
+// JavaScript handler `export function on(intent, params)` that returns
+// requests (connectorCode.ts). She reviews both (the source is shown);
+// Approve stores them as a `connector-<slug(key)>` artifact. The data runs
+// only through the fixed interpreter (connector.ts planRequest); the code
+// runs only in a sealed sandbox, and every request it returns goes through
+// the same checks before the fixed transport (connectorTransport.ts) sends it.
+// Code that fails its check is dropped and said; the data connector stays.
 //
 // What leaves this device: the brand and kind of the lamp. Never an
 // address, never the bridge token.
@@ -15,8 +19,9 @@ import {
 } from '../devices/connector';
 import { coerceIntentMapNotes, type IntentMap } from '../devices/intentMap';
 import type { DeviceIdentity } from '../devices/identify';
+import { checkConnectorCode, MAX_CODE_BYTES, type ConnectorCode } from '../devices/connectorCode';
 
-export const CONNECTOR_ROUTE_LINE = 'Gemini · cloud — writing how to talk to the lamp, as data';
+export const CONNECTOR_ROUTE_LINE = 'Gemini · cloud — writing how to talk to the lamp, as data and code';
 export const CONNECTOR_SENT = 'the lamp’s brand and kind. No address, no token.';
 /** At most this many actions in one reply (connector.ts keeps 12; more is refused, not cut). */
 const MAX_REPLY_ACTIONS = 12;
@@ -42,6 +47,12 @@ export function buildConnectorPrompt(identity: DeviceIdentity): SentInfo {
     'Entry = {"action": an action id above, "params"?: {paramName: "brightness"|"temp"|"r"|"g"|"b"|"sceneId"}}. Fill every param the action declares.',
     'brightness is 10 to 100 %, temp is 2200 to 6500 K, r g b are 0 to 255.',
     `At most ${MAX_REPLY_ACTIONS} actions. Use only the device's documented local protocol. If it has none, reply {"supported": false}.`,
+    `Also write "code": a JavaScript module (a JSON string, at most ${MAX_CODE_BYTES} bytes) with ONE pure handler:`,
+    'export function on(intent, params) { … } — intent is one of the IntentMap keys; params has brightness, temp, r, g, b or sceneId as numbers.',
+    'It returns a Request (as above, with real values, no "{{…}}"), an array of at most 4 Requests, or null when it cannot do that intent.',
+    'The code only computes the request; it never sends anything. Use plain functions, const, if, return, objects, arrays and Math.',
+    'Not allowed: import, require, eval, Function, fetch, XMLHttpRequest, WebSocket, timers, loops (for, while), class, new, this, async, regular expressions, template strings, x[…] access, globalThis/window/self, prototypes, a host or an address.',
+    'Reply: {"connector": Connector, "intents": IntentMap, "code": string}',
   ].join('\n');
   return { engine: 'gemini', prompt, sent: CONNECTOR_SENT, routeLine: CONNECTOR_ROUTE_LINE, sim: false };
 }
@@ -78,7 +89,7 @@ export function sameDeviceKey(key: string): string {
 /** Check a connector reply. Strict: one action that fails its check refuses
  *  the whole connector (a reviewed connector is exactly what runs). With
  *  `expectKey`, a connector for another brand or kind is refused too. */
-export function parseConnectorReply(text: string, expectKey?: string): Coerced<{ connector: Connector; intents: IntentMap }> {
+export function parseConnectorReply(text: string, expectKey?: string): Coerced<{ connector: Connector; intents: IntentMap; code?: ConnectorCode }> {
   const bad = (error: string) => ({ ok: false as const, error });
   if (!hasCompleteJson(text)) return bad('the reply holds no complete JSON');
   const raw = extractJson(text);
@@ -100,7 +111,16 @@ export function parseConnectorReply(text: string, expectKey?: string): Coerced<{
   }
   const { map, dropped } = coerceIntentMapNotes(raw.intents, connector);
   if (!Object.keys(map).length) return bad('its intent map names no action the connector has');
-  return { ok: true, value: { connector, intents: map }, ...(dropped.length ? { notes: dropped.map((d) => `Left out of the intent map: ${d}.`) } : {}) };
+  const notes = dropped.map((d) => `Left out of the intent map: ${d}.`);
+  // Code is checked here, before it can be shown as runnable. Refused code
+  // is dropped and said: the data connector above still stands on its own.
+  let code: ConnectorCode | undefined;
+  if (raw.code !== undefined && raw.code !== null && raw.code !== '') {
+    const c = checkConnectorCode(raw.code);
+    if (c.ok) code = c.code;
+    else notes.push(`Gemini also wrote code, but it was refused: ${c.error}. The lamp will run on the data connector only.`);
+  }
+  return { ok: true, value: { connector, intents: map, ...(code ? { code } : {}) }, ...(notes.length ? { notes } : {}) };
 }
 
 /** The key a lamp's connector is stored under (WiZ lamps: "wiz|smart-bulb"). */

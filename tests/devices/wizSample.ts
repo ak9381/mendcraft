@@ -27,3 +27,21 @@ export function wizConnector(): Connector {
   if (!c) throw new Error('sample connector failed');
   return c;
 }
+
+/** Connector code as Gemini writes it for a WiZ bulb: one pure handler that
+ *  returns UDP 38899 setPilot requests (never a host, never I/O). */
+export const WIZ_CODE = `// WiZ local control: JSON over UDP 38899.
+const PORT = 38899;
+function pilot(params) {
+  return { transport: 'udp', port: PORT, payload: { method: 'setPilot', params: params } };
+}
+export function on(intent, params) {
+  if (intent === 'on') return pilot({ state: true });
+  if (intent === 'off') return pilot({ state: false });
+  if (intent === 'brightness') return pilot({ dimming: Math.round(params.brightness) });
+  if (intent === 'temp') return pilot({ temp: Math.round(params.temp) });
+  if (intent === 'rgb') return pilot({ r: params.r, g: params.g, b: params.b });
+  if (intent === 'sceneId') return pilot({ sceneId: params.sceneId });
+  return null;
+}
+`;

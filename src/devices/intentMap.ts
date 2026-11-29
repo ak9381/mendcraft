@@ -86,21 +86,32 @@ export function actionsForIntent(i: DeviceIntent, m: IntentMap): ActionCall[] | 
     }
     return { action: e.action, args };
   };
-  if (i.on === false || i.brightness === 0) { const off = call('off', {}); return off ? [off] : null; }
+  const steps = intentSteps(i);
+  if (!steps) return null;
   const out: ActionCall[] = [];
-  const steps: Array<[IntentKey, boolean, Partial<Record<IntentField, number>>]> = [
+  for (const { key, values } of steps) {
+    const c = call(key, values);
+    if (!c) return null;
+    out.push(c);
+  }
+  return out;
+}
+
+export type IntentStep = { key: IntentKey; values: Partial<Record<IntentField, number>> };
+/** The steps one lamp intent is, in order (the data map and connector code
+ *  both follow them), or null for a speaker field or nothing asked. Off is
+ *  off: off, or brightness 0, is the off step alone. */
+export function intentSteps(i: DeviceIntent): IntentStep[] | null {
+  if (i.playing !== undefined || i.volume !== undefined || i.next !== undefined || i.previous !== undefined || i.query !== undefined) return null;
+  if (i.on === false || i.brightness === 0) return [{ key: 'off', values: {} }];
+  const all: Array<[IntentKey, boolean, Partial<Record<IntentField, number>>]> = [
     ['on', i.on === true, {}],
     ['brightness', i.brightness !== undefined, { brightness: i.brightness }],
     ['temp', i.temp !== undefined, { temp: i.temp }],
     ['rgb', i.rgb !== undefined, { r: i.rgb?.r, g: i.rgb?.g, b: i.rgb?.b }],
     ['sceneId', i.sceneId !== undefined, { sceneId: i.sceneId }],
   ];
-  for (const [key, asked, values] of steps) {
-    if (!asked) continue;
-    const c = call(key, values);
-    if (!c) return null;
-    out.push(c);
-  }
+  const out = all.filter(([, asked]) => asked).map(([key, , values]) => ({ key, values }));
   return out.length ? out : null;
 }
 

@@ -7,10 +7,11 @@ import { DeviceError, lampLook, type DeviceConnector, type DeviceIntent } from '
 import type { DeviceState } from './surfacePlan';
 import { BridgeRefusedError, type WizClient } from '../devices/wizClient';
 import type { LampIntent, LampState } from '../devices/wiz';
-import { planRequest, type Connector } from '../devices/connector';
+import { planRequest, planSpec, type Connector } from '../devices/connector';
 import { actionsForIntent, argsRefusal, type ActionCall, type IntentMap } from '../devices/intentMap';
-import { checkPlanned, sendChecked } from '../devices/connectorTransport';
+import { checkPlanned, sendChecked, type CheckedRequest } from '../devices/connectorTransport';
 import type { LanPlugin } from '../devices/native';
+import { codeRequestsFor, type CodeSandbox, type ConnectorCode } from '../devices/connectorCode';
 
 export function isWizDevice(deviceId: string): boolean {
   return deviceId.startsWith('wiz-');
@@ -41,10 +42,22 @@ export interface WizConnectorDeps {
   connectorFor?: (deviceId: string) => LampConnector;
   /** The phone app's LAN plugin, when there is one (it sends what the browser can't). */
   native?: LanPlugin;
+  /** Where an approved connector's CODE runs (connectorCode.ts), and what is said about it. */
+  code?: CodeRunDeps;
+}
+
+/** How approved connector code runs: the sandbox (none: the code is not run,
+ *  the data connector is used and that is said), and two plain-word hooks. */
+export interface CodeRunDeps {
+  sandbox?: CodeSandbox | null;
+  /** The code was not used for a press (refused, failed, too slow); the data connector did it. */
+  onCodeFallback?: (line: string) => void;
+  /** The code answered and every request it returned passed its checks. */
+  onCodeRun?: (requests: number) => void;
 }
 
 /** An approved generated connector, as the canvas holds it after its check. */
-export interface ApprovedConnector { connector: Connector; intents: IntentMap }
+export interface ApprovedConnector { connector: Connector; intents: IntentMap; code?: ConnectorCode }
 /** What a lamp runs on right now. */
 export type LampConnector = ApprovedConnector | 'built-in' | null;
 /** The tile's footnote words for it. */
@@ -78,13 +91,57 @@ export function checkLampIntent(intent: DeviceIntent, c: LampConnector): { built
   return { calls, approved: c };
 }
 
+/** The address a simulated lamp's requests are checked against (a private
+ *  Wi-Fi address, so a SIM lamp passes exactly the checks a real one does). */
+export const SIM_LAMP_HOST = '192.168.1.40';
+
+/** The approved connector's code, asked for this press, and every request it
+ *  returns checked (connector.ts planSpec: the allow-list and a private
+ *  address; then checkPlanned: what this transport may send), all before the
+ *  first one is sent. */
+export async function checkedFromCode(
+  intent: DeviceIntent, c: ApprovedConnector & { code: ConnectorCode }, host: string, deps: CodeRunDeps, native: boolean,
+): Promise<{ ok: true; checked: CheckedRequest[] } | { ok: false; why: string }> {
+  if (!deps.sandbox) return { ok: false, why: 'this browser has no sandbox to run it in' };
+  const r = await codeRequestsFor(deps.sandbox, c.code, intent);
+  if (!r.ok) return { ok: false, why: r.error };
+  const checked: CheckedRequest[] = [];
+  for (const spec of r.requests) {
+    const p = planSpec(spec, host);
+    if (!p.ok) return { ok: false, why: p.error.replace(/\.\s*$/, '') };
+    const ck = checkPlanned(p.request, { native });
+    if (!ck.ok) return { ok: false, why: ck.why.replace(/\s*Nothing changed\.\s*$/, '').replace(/\.\s*$/, '') };
+    checked.push(ck.checked);
+  }
+  return { ok: true, checked };
+}
+
+/** The code was not used: said plainly. The data connector does the press if
+ *  it can; else nothing changes and the refusal says why. */
+function codeFallback(why: string, intent: DeviceIntent, c: ApprovedConnector, deps: CodeRunDeps): { calls: ActionCall[]; approved: ApprovedConnector } {
+  let plan: ReturnType<typeof checkLampIntent>;
+  try { plan = checkLampIntent(intent, { connector: c.connector, intents: c.intents }); }
+  catch { throw new DeviceError(`The connector code was not used: ${why}. Nothing changed.`); }
+  deps.onCodeFallback?.(`The connector code was not used: ${why}. Used the data connector instead.`);
+  return plan as { calls: ActionCall[]; approved: ApprovedConnector };
+}
+
+const hasCode = (c: LampConnector): c is ApprovedConnector & { code: ConnectorCode } => !!c && c !== 'built-in' && !!c.code;
+
 /** A test build's simulated lamps follow the same connector rules as real
- *  ones: the same refusals, then the simulated answer. */
-export function createConnectorGate(inner: DeviceConnector, connectorFor: (deviceId: string) => LampConnector): DeviceConnector {
+ *  ones: the same refusals (connector code included: it runs in the sandbox
+ *  and its requests are checked against a stand-in Wi-Fi address), then the
+ *  simulated answer. */
+export function createConnectorGate(inner: DeviceConnector, connectorFor: (deviceId: string) => LampConnector, code: CodeRunDeps = {}): DeviceConnector {
   return {
     async run(intent) {
       if (!isWizDevice(intent.deviceId)) return inner.run(intent);
-      checkLampIntent(intent, connectorFor(intent.deviceId));
+      const c = connectorFor(intent.deviceId);
+      if (hasCode(c)) {
+        const res = await checkedFromCode(intent, c, SIM_LAMP_HOST, code, false);
+        if (res.ok) code.onCodeRun?.(res.checked.length);
+        else codeFallback(res.why, intent, c, code);
+      } else checkLampIntent(intent, c);
       return inner.run(intent);
     },
   };
@@ -150,14 +207,18 @@ export function createWizAwareConnector(deps: WizConnectorDeps): DeviceConnector
     // Every request is checked before the first one is sent: a press is sent
     // whole or refused whole, so "Nothing changed." is always true.
     const checked = plans.map((p) => (p.ok ? checkPlanned(p.request, { native: !!deps.native }) : { ok: false as const, why: 'Nothing changed.' }));
-    for (const c of checked) if (!c.ok) throw new DeviceError(c.why);
+    const ready: CheckedRequest[] = [];
+    for (const c of checked) { if (!c.ok) throw new DeviceError(c.why); ready.push(c.checked); }
+    return sendAll(ready, intent);
+  }
+  /** Send a press's requests, every one already checked, in order. */
+  async function sendAll(checked: CheckedRequest[], intent: DeviceIntent): Promise<Partial<DeviceState>> {
     let state: LampState | null = null;
     /** True once a request of this press has really gone out. */
     let sent = false;
     for (const c of checked) {
-      if (!c.ok) continue;
       let r: Awaited<ReturnType<typeof sendChecked>>;
-      try { r = await sendChecked(c.checked, { wiz: deps.client, native: deps.native }); }
+      try { r = await sendChecked(c, { wiz: deps.client, native: deps.native }); }
       catch (e) {
         // The bridge said no to a later request of this press: the earlier
         // ones already went out, so "the lamp did not change" is not true.
@@ -175,7 +236,23 @@ export function createWizAwareConnector(deps: WizConnectorDeps): DeviceConnector
   return {
     async run(intent: DeviceIntent): Promise<Partial<DeviceState>> {
       // Checked before the bridge or the fallback: nothing reaches a bulb, real or simulated.
-      const plan = isWizDevice(intent.deviceId) ? checkLampIntent(intent, deps.connectorFor ? deps.connectorFor(intent.deviceId) : 'built-in') : null;
+      const wiz = isWizDevice(intent.deviceId);
+      const lc = wiz ? (deps.connectorFor ? deps.connectorFor(intent.deviceId) : 'built-in') : null;
+      const withCode = wiz && hasCode(lc) ? lc : null;
+      const codeDeps = deps.code ?? {};
+      const plan = wiz && !withCode ? checkLampIntent(intent, lc) : null;
+      if (withCode && deps.status.up) {
+        try {
+          const res = await checkedFromCode(intent, withCode, bulbIp(intent.deviceId), codeDeps, !!deps.native);
+          if (res.ok) { codeDeps.onCodeRun?.(res.checked.length); return await sendAll(res.checked, intent); }
+          const p = codeFallback(res.why, intent, withCode, codeDeps);
+          return await runGenerated(p.calls, p.approved, intent);
+        } catch (err) {
+          if (err instanceof BridgeRefusedError || err instanceof DeviceError) throw err;
+          deps.status.up = false;
+          deps.onDown?.();
+        }
+      }
       if (plan && deps.status.up) {
         try {
           if ('calls' in plan) return await runGenerated(plan.calls, plan.approved, intent);
@@ -191,6 +268,12 @@ export function createWizAwareConnector(deps: WizConnectorDeps): DeviceConnector
         }
       }
       if (deps.honest && isWizDevice(intent.deviceId)) { deps.onRefusedUnreachable?.(); throw new DeviceError(LAMP_NOT_REACHABLE); }
+      // The bridge is down in a test build: code is still run and checked
+      // before the simulated answer, as on a SIM lamp.
+      if (withCode) {
+        const res = await checkedFromCode(intent, withCode, SIM_LAMP_HOST, codeDeps, false);
+        if (res.ok) codeDeps.onCodeRun?.(res.checked.length); else codeFallback(res.why, intent, withCode, codeDeps);
+      }
       const res = await deps.fallback.run(intent);
       return isWizDevice(intent.deviceId) ? { ...res, sim: true } : res;
     },

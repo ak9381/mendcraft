@@ -324,6 +324,27 @@ export function planRequest(c: Connector, actionId: string, args: Record<string,
   };
 }
 
+/** One request written by connector CODE (connectorCode.ts), checked by the
+ *  very same rules as a data action's request: coerceAction with no params, so
+ *  a placeholder, an unknown transport, a port off the allow-list, a path that
+ *  is an address or a payload too deep or too big is refused (null). */
+export function checkRequestSpec(raw: unknown): RequestSpec | null {
+  return coerceAction({ id: 'code', label: 'Connector code', params: [], request: raw })?.request ?? null;
+}
+
+/** Plan one checked code request against a host, through planRequest (the
+ *  allow-list again, and a private Wi-Fi address only). */
+export function planSpec(spec: RequestSpec, host: string): PlanResult {
+  const request = checkRequestSpec(spec);
+  if (!request) return { ok: false, error: 'The connector code asked for a request that is not allowed.' };
+  const c: Connector = {
+    version: 1, key: 'code|code', deviceKind: 'code', brand: 'code', protocol: 'code', discovery: { method: 'manual' },
+    actions: [{ id: 'code', label: 'Connector code', params: [], request, successCue: 'the device visibly changed' }],
+    test: { action: 'code' }, source: 'cloud', createdAt: 0,
+  };
+  return planRequest(c, 'code', {}, host);
+}
+
 /** Transports the interpreter may call. Each is a fixed function; a connector
  *  only supplies data to it. */
 export interface Transports {
