@@ -1,11 +1,12 @@
 // MendcraftAppleAI — on-device Apple Foundation Models (Apple Intelligence)
 // for the Capacitor iOS shell. Cloud Gemini stays on the existing web
-// Firebase AI Logic path. We do not use the Firebase iOS HybridModel API
-// (removed in firebase-ios-sdk 13.2.0, 16 Nov 2026) and we do not add
-// Firebase AI Logic or App Check on iOS.
+// Firebase AI Logic path in the app's web layer. We do not use the Firebase
+// iOS HybridModel API (removed in firebase-ios-sdk 13.2.0, 16 Nov 2026), so
+// no native Firebase SDK is added on iOS; App Check runs in the web layer.
+// Devpost confirmed (24 Nov 2026) that running Apple's on-device model locally
+// while calling Gemini in the cloud is allowed.
 //
-// STATUS: written on Linux, NOT compiled or run yet (no Mac/Xcode on the
-// build box). Behind `#if canImport(FoundationModels)` and
+// STATUS: compiled and run on an iPhone in the 29 Nov 2026 build. Behind `#if canImport(FoundationModels)` and
 // `@available(iOS 26.0, *)` so older SDKs/OSes compile and report
 // status "unsupported".
 //

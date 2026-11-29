@@ -18,10 +18,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.backgroundColor = UIColor(red: 0.969, green: 0.961, blue: 0.941, alpha: 1)
         window?.rootViewController = MendcraftViewController()
         window?.makeKeyAndVisible()
+        // A launch from Spotify's sign-in carries the callback here, not in openURLContexts.
+        for c in connectionOptions.urlContexts { _ = MendcraftSpotifyPlugin.handleOpenURL(c.url) }
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        // Spotify's sign-in comes back as mendcraft-relay://spotify-callback.
+        for c in URLContexts { _ = MendcraftSpotifyPlugin.handleOpenURL(c.url) }
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 

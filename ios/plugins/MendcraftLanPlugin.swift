@@ -6,8 +6,7 @@
 // The web interpreter (src/devices/connector.ts) has already validated the
 // connector and filled the template; this file re-checks host + port anyway.
 //
-// STATUS: written on Linux, NOT compiled or run yet (no Mac/Xcode on the build
-// box). Needs in Info.plist: NSLocalNetworkUsageDescription, NSBonjourServices
+// STATUS: compiled into the 29 Nov 2026 iPhone build. Needs in Info.plist: NSLocalNetworkUsageDescription, NSBonjourServices
 // (e.g. _hap._tcp), NSAppTransportSecurity/NSAllowsLocalNetworking; and the
 // com.apple.developer.networking.multicast entitlement for UDP broadcast.
 
