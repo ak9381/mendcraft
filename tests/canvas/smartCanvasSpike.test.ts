@@ -116,7 +116,8 @@ describe('device actions', () => {
     vi.useFakeTimers();
     const store = createDeviceStore({ l: { on: false, brightness: 50 } }, { run: () => new Promise(() => {}) }, () => {}, () => 's1', 100);
     const pr = store.act({ deviceId: 'l', on: true });
-    await vi.advanceTimersByTimeAsync(150);
+    // One retry for a lamp (two timeouts of 100 ms) before the error.
+    await vi.advanceTimersByTimeAsync(250);
     const s = await pr;
     vi.useRealTimers();
     expect(s.on).toBe(false);
