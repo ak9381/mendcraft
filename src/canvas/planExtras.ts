@@ -17,6 +17,11 @@ export function parsePlanExtra(text: string): PlanExtra | null {
   const t = text.trim().toLowerCase();
   if (isAccessibilityRequest(t)) return 'check';
   if (/^(please\s+)?(show |toggle |switch to |turn on |turn off )?(the )?3\s?-?d( view| mode)?$/.test(t)) return '3d';
+  // "make it 3D", "show it in 3D", "turn the plan into 3D", "make the 2D into 3D",
+  // "from 2D to 3D" ("fan" is how "plan" was heard live): any short line that
+  // asks for 3D and names nothing else.
+  const D3 = /\b3\s?-?d\b/;
+  if (D3.test(t) && t.split(/\s+/).length <= 10 && /^(please\s+)?(can you\s+)?(make|show|turn|switch|change|convert|view|see|put|go)\b|\b(2\s?-?d)\s+(in)?to\s+3\s?-?d\b|\bin(to)? 3\s?-?d\b/.test(t)) return '3d';
   if (/^(please )?(export|download)( the| my)?( floor)?( plan)?( as| to)?( a)? ?dxf( file)?$|^(please )?(export|download)( the| my)? (floor )?(plan|dxf)( file)?$/.test(t)) return 'dxf';
   return null;
 }
