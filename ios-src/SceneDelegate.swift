@@ -22,6 +22,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        // Spotify's sign-in comes back as mendcraft-relay://spotify-callback.
+        for c in URLContexts { _ = MendcraftSpotifyPlugin.handleOpenURL(c.url) }
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 

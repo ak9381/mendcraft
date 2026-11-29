@@ -12,6 +12,24 @@
 -->
 <plist version="1.0">
 <dict>
+	<!-- Spotify (App Remote): Spotify's sign-in returns to mendcraft-relay://spotify-callback,
+	     and the app may open the Spotify app to wake it. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.mendcraft.relay.spotify</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>mendcraft-relay</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>spotify</string>
+	</array>
+
 	<!-- The canvas is light in both system themes: dark status-bar content. -->
 	<key>UIStatusBarStyle</key>
 	<string>UIStatusBarStyleDarkContent</string>
