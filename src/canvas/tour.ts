@@ -9,6 +9,7 @@ import type { EngineId, SurfaceEngine } from './aiTurn';
 import type { TurnKind } from './replayEngine';
 import { LIVE_CANVAS_URL } from './bootFlags';
 import { createRealRoomCard, type RealRoomCard, type RealRoomClipId } from './tourRealRoom';
+import { createPractice, PRACTICE_FINISH, PRACTICE_TITLE, type Practice, type PracticeHands, type PracticeResult } from './tourPractice';
 
 /** The simulated devices of the tour: the journey's SIM fixtures
  *  (scripts/journey.lib.mjs JOURNEY_DEVICES; a test keeps them equal), so
@@ -185,6 +186,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
 ];
 
 export const TOUR_END_LINE = 'That’s Mendcraft — try it live';
+/** The prepared review the hand practice opens for the thumbs up. */
+export const PRACTICE_REVIEW_ASK = 'Build me a dashboard to control all my devices';
 
 // ---- the player ----
 
@@ -205,6 +208,13 @@ export interface TourPlayerOptions {
   onError?: (step: number, err: unknown) => void;
   /** The "Real room" card (default: a new one; tests pass their own). */
   realRoom?: RealRoomCard;
+  /** The laptop hands (CanvasHandle.hands): with them the tour ends on an
+   *  optional "try it with your hands" practice, and its controls get a
+   *  button that jumps there. The camera starts only on the practice's own
+   *  consent button. */
+  hands?: PracticeHands;
+  /** prefers-reduced-motion (the practice's hint animations). */
+  reducedMotion?: () => boolean;
 }
 
 export interface TourPlayer {
@@ -230,6 +240,9 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   let index = -1;
   let done = false;
   let gone = false;
+  /** "Try with your hands" was pressed: the steps end, the practice starts. */
+  let jump = false;
+  let practice: Practice | null = null;
 
   const el = doc.createElement('div');
   el.className = 'mc-tour';
@@ -242,6 +255,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
       <button type="button" class="mc-btn mc-tour-pause">Pause</button>
       <button type="button" class="mc-btn mc-tour-next">Next step</button>
       <button type="button" class="mc-btn mc-tour-restart">Restart</button>
+      ${o.hands ? '<button type="button" class="mc-btn mc-tour-hands">Try with your hands</button>' : ''}
       <a class="mc-btn primary mc-tour-live" href="${LIVE_CANVAS_URL}">Try it live</a>
     </div>`;
   el.querySelector('.mc-tour-badge')!.textContent = o.badge;
@@ -260,12 +274,14 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   }
   const setPaused = (p: boolean): void => { if (paused !== p) { paused = p; render(); } };
   pauseBtn.addEventListener('click', () => setPaused(!paused));
-  nextBtn.addEventListener('click', () => { rush = true; setPaused(false); });
-  el.querySelector('.mc-tour-restart')!.addEventListener('click', () => (o.restart ?? (() => location.reload()))());
+  nextBtn.addEventListener('click', () => { if (practice) { practice.skip(); return; } rush = true; setPaused(false); });
+  el.querySelector('.mc-tour-restart')!.addEventListener('click', () => { void practice?.leave(); (o.restart ?? (() => location.reload()))(); });
+  el.querySelector('.mc-tour-hands')?.addEventListener('click', () => { jump = true; rush = true; setPaused(false); });
   // Her own press or key on the canvas pauses the tour. The tour itself
   // never sends either (it clicks and fills the input), so they are hers.
   const userInput = (e: Event): void => {
-    if (done) return;
+    // In the practice her hands are the point: they never pause anything.
+    if (done || practice) return;
     if (el.contains(e.target as Node)) return;
     setPaused(true);
   };
@@ -370,15 +386,37 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
     },
   };
 
-  function end(): void {
+  /** The optional last step: consent, then the checklist the real hands tick. */
+  async function runPractice(): Promise<PracticeResult> {
+    if (!o.hands) return 'skipped';
+    rush = false;
+    realRoom.show(null);
+    el.classList.add('is-practice');
+    caption.textContent = `Optional · ${PRACTICE_TITLE}`;
+    const p = practice = createPractice({
+      doc,
+      hands: o.hands,
+      reducedMotion: o.reducedMotion,
+      reviewOpen: () => !!reviewOpen(),
+      openReview: async () => { if (!reviewOpen()) await ctx.type(PRACTICE_REVIEW_ASK); await ctx.review(); },
+    });
+    const r = await p.run();
+    await p.leave();
+    practice = null;
+    el.classList.remove('is-practice');
+    return r;
+  }
+
+  function end(finished = false): void {
     done = true;
     realRoom.show(null);
     caption.textContent = '';
     const card = doc.createElement('div');
     card.className = 'mc-tour-end';
     card.setAttribute('role', 'status');
-    card.innerHTML = `<p class="mc-tour-end-line"></p><a class="mc-btn primary mc-tour-live" href="${LIVE_CANVAS_URL}">Try it live</a>`;
-    card.querySelector('.mc-tour-end-line')!.textContent = TOUR_END_LINE;
+    card.innerHTML = `<p class="mc-tour-end-line"></p><div class="mc-tour-end-actions"><a class="mc-btn primary mc-tour-live" href="${LIVE_CANVAS_URL}">Try it live</a>${finished ? '<button type="button" class="mc-btn mc-tour-end-restart">Restart</button>' : ''}</div>`;
+    card.querySelector('.mc-tour-end-line')!.textContent = finished ? PRACTICE_FINISH : TOUR_END_LINE;
+    card.querySelector('.mc-tour-end-restart')?.addEventListener('click', () => (o.restart ?? (() => location.reload()))());
     el.prepend(card);
     el.classList.add('is-ended');
     render();
@@ -388,7 +426,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   return {
     el,
     async start() {
-      for (let i = 0; i < steps.length && !gone; i++) {
+      for (let i = 0; i < steps.length && !gone && !jump; i++) {
         index = i;
         rush = false;
         caption.textContent = `Step ${i + 1} of ${steps.length} · ${steps[i]!.caption}`;
@@ -397,7 +435,8 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
         // A paused tour stays on this step until Play (or Next).
         while (paused && !rush && !gone) await sleep(80);
       }
-      if (!gone) end();
+      const r = gone ? 'skipped' : await runPractice();
+      if (!gone) end(r === 'finished');
     },
     pause: () => setPaused(true),
     play: () => setPaused(false),
@@ -410,6 +449,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
       o.root.removeEventListener('pointerdown', userInput, true);
       o.root.removeEventListener('keydown', userInput, true);
       realRoom.destroy();
+      void practice?.leave();
       el.remove();
     },
   };

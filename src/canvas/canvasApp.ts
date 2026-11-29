@@ -5123,6 +5123,13 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   // ---- inputs: hands (palm cursor, fist tap / grab, two-fist zoom) + gimbal modes in one composer.
   // The existing Hands button starts/stops it; gimbal voice goes via handleSpeech.
   let handsMountOk = false; let handsOn = false; let handsBusy = false;
+  // What the real hand pipeline just did, for a listener that teaches it
+  // (the judges tour's hand practice, tourPractice.ts). Never changes what
+  // the hands do; a listener that throws is ignored.
+  const handPracticeSubs = new Set<(ev: HandPracticeEvent) => void>();
+  function handPractice(ev: HandPracticeEvent): void {
+    for (const cb of handPracticeSubs) { try { cb(ev); } catch { /* never breaks the hands */ } }
+  }
   let lastHandsError: string | null = null;
   let handsHandle: CanvasHandsHandle | null = null;
   // Morph flow (assigned after the mic mounts below). The hand adapter and
@@ -5189,6 +5196,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         onHandEvent: (ev) => {
           if (ev.type === 'click') activityLog.push({ kind: 'click', text: ev.target ? `Click · ${ev.target}` : 'Click', target: ev.target });
           else activityLog.push({ kind: 'grab', text: ev.target ? `Grab · ${ev.target}` : 'Grab', target: ev.target });
+          handPractice(ev.type === 'click' ? { kind: 'fistTap', target: ev.target ?? null } : { kind: 'fistGrab', target: ev.target ?? null });
         },
         // One-fist board move: a fist held over a board drags it (screen px)
         // until the hand opens. Frame rects are world-space, so the screen
@@ -5214,6 +5222,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
             return;
           }
           if (ev.phase !== 'move') return;
+          if (ev.dx || ev.dy) handPractice({ kind: 'boardMove', frameId: ev.frameId });
           // The edge check runs even on a zero delta (a palm clamped at the edge);
           // a fist held perfectly still is covered by boardEdge's own hold timer.
           if (!boardEdge.handleBoardDrag({ ...at, phase: 'move' }) || (!ev.dx && !ev.dy)) return;
@@ -5271,7 +5280,10 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         bindings: phoneShell ? PHONE_GESTURES : LAPTOP_GESTURES,
         run: (text) => { run(text); },
         say,
-        onFire: (ev) => activityLog.push({ kind: 'gesture', text: `${ev.name} → ${ev.label}`, target: ev.target }),
+        onFire: (ev) => {
+          activityLog.push({ kind: 'gesture', text: `${ev.name} → ${ev.label}`, target: ev.target });
+          handPractice({ kind: 'gesture', key: ev.key, label: ev.label });
+        },
         highlight: palmHighlight,
         // Hands on / off: the plan boards show or hide their hand-edit UI,
         // and a focused plan board takes the whole free space for drawing.
@@ -5406,6 +5418,10 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   function onHandFrame(hands: readonly (readonly CropPt[])[], now: number): void {
     handRouter.frame(hands, now);
     fourSendFrame(hands, now);
+    if (handPracticeSubs.size && hands.length) {
+      const cursors = handPointer?.cursors?.() ?? [];
+      handPractice({ kind: 'palmCursor', cursors: cursors.length, locked: !!handPointer?.handsLocked?.() });
+    }
   }
   // Four-finger send (fourSend.ts): four fingers up, thumb in, held, then
   // swept toward a paired phone's side — the board being fist-dragged by the
@@ -5797,6 +5813,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     if (ev.phase === 'move') {
       camera = twoHandCamera(handZoom.cam0, handZoom.a0, handZoom.b0, vpLocal(ev.a), vpLocal(ev.b));
       applyCamera();
+      handPractice({ kind: 'twoFistZoom' });
       return;
     }
     handZoom = null;
@@ -7862,6 +7879,20 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     /** Which phone is on which edge now (only phones that can take a board). */
     edgeLayout: () => edgeLayout(),
     sendBoard,
+    /** The laptop hands, for a guide that teaches them (the judges tour's
+     *  practice): turn them on or off through the Hands button's own path, and
+     *  hear what the real pipeline did. */
+    hands: {
+      isOn: () => handsOn,
+      /** On: the camera starts here (the browser asks first). The reason when it could not. */
+      async set(on: boolean): Promise<{ ok: boolean; why?: string }> {
+        if (on === handsOn) return { ok: true };
+        await toggleHands();
+        if (on && !handsOn) return { ok: false, why: lastHandsError ?? 'No camera here — hands stay off.' };
+        return { ok: handsOn === on };
+      },
+      onEvent: (cb: (ev: HandPracticeEvent) => void): (() => void) => { handPracticeSubs.add(cb); return () => { handPracticeSubs.delete(cb); }; },
+    },
     /** Say a status line (the phone's relay refusals). */
     say: (line: string) => say(line),
     /** iPhone: the laptop asked for the point photo (relay 'sensePoint'). */
@@ -7897,3 +7928,14 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   };
 }
 export type CanvasHandle = ReturnType<typeof mountCanvas>;
+
+/** What the real hand pipeline just did (CanvasHandle.hands.onEvent): the
+ *  palm cursor on screen, a fist tap (click), a fist grab, a board moved by a
+ *  held fist, a two-fist zoom step, a held button gesture that fired. */
+export type HandPracticeEvent =
+  | { kind: 'palmCursor'; cursors: number; locked: boolean }
+  | { kind: 'fistTap'; target: string | null }
+  | { kind: 'fistGrab'; target: string | null }
+  | { kind: 'boardMove'; frameId: string }
+  | { kind: 'twoFistZoom' }
+  | { kind: 'gesture'; key: string; label: string };

@@ -1,0 +1,229 @@
+// "Now try it with your hands": the judges tour's optional last step. After a
+// consent card (the camera starts ONLY on its button), a short checklist of
+// the gestures the canvas really implements, each ticked by the real hand
+// pipeline (CanvasHandle.hands.onEvent, fed by handPointer.ts and
+// gestureControl.ts) — never by a timer:
+//   palm to point      — 'palmCursor' (the palm cursor is on screen, hands not locked)
+//   fist tap to click  — 'fistTap' on the highlighted practice button
+//   right thumbs up    — 'gesture' R:thumbsUp → Approve (LAPTOP_GESTURES), on a
+//                        review the tour opens from its prepared reply
+//   hold a fist, move  — 'boardMove' (a board dragged by a held fist)
+//   two fists          — 'twoFistZoom'
+// Leaving the step (done, skip, Next, Restart, destroy) turns the camera off.
+// Part of the tour chunk: the normal canvas never loads it.
+import type { HandPracticeEvent } from './canvasApp';
+
+export type PracticeItemId = 'point' | 'click' | 'approve' | 'drag' | 'zoom';
+
+export interface PracticeItem {
+  id: PracticeItemId;
+  /** What to do, in the words the canvas uses ("Palm to point · fist to click · hold a fist to move"). */
+  label: string;
+  /** One short line of how. */
+  how: string;
+  /** The hint's glyph (animated unless reduced motion). */
+  glyph: string;
+}
+
+export const PRACTICE_ITEMS: readonly PracticeItem[] = [
+  { id: 'point', label: 'Palm to point', how: 'Show an open palm: the cursor follows it.', glyph: '✋' },
+  { id: 'click', label: 'Fist tap to click', how: 'Put the cursor on “Tap me”, close your hand and open it.', glyph: '✊' },
+  { id: 'approve', label: 'Right thumbs up to approve', how: 'Hold a right thumbs up still for 2 s on the review.', glyph: '👍' },
+  { id: 'drag', label: 'Hold a fist to move a board', how: 'Fist on a board, keep it closed and move.', glyph: '✊' },
+  { id: 'zoom', label: 'Two fists to zoom', how: 'Both hands in fists, move them apart or together.', glyph: '✊✊' },
+];
+
+export const PRACTICE_TITLE = 'Now try it with your hands';
+export const PRACTICE_CONSENT = 'Turn on your camera to try hand control. Hand tracking runs in your browser — no video leaves your computer.';
+export const PRACTICE_FINISH = 'You just used Mendcraft without touching anything.';
+export const PRACTICE_NO_CAMERA = 'Camera is off — you can still watch the tour.';
+export const PRACTICE_LOOK = 'Look at the screen: the hands act only while you face it.';
+export const PRACTICE_REVIEW_NOTE = 'Demo review from a prepared reply — approving it adds a board.';
+
+export interface PracticeHands {
+  isOn(): boolean;
+  set(on: boolean): Promise<{ ok: boolean; why?: string }>;
+  onEvent(cb: (ev: HandPracticeEvent) => void): () => void;
+}
+
+export interface PracticeOptions {
+  doc: Document;
+  hands: PracticeHands;
+  /** Open the prepared review (the tour types its command and waits). */
+  openReview(): Promise<void>;
+  /** The review is on screen now. */
+  reviewOpen(): boolean;
+  reducedMotion?: () => boolean;
+}
+
+export type PracticeResult = 'finished' | 'skipped' | 'no-camera';
+
+export interface Practice {
+  el: HTMLElement;
+  run(): Promise<PracticeResult>;
+  /** Leave now (Next, Restart, the tour going away): resolves run as skipped. */
+  skip(): void;
+  /** Turn the camera off (if this step turned it on) and stop listening. */
+  leave(): Promise<void>;
+  done(): ReadonlySet<PracticeItemId>;
+}
+
+/** A fist tap and the practice button's click this close together are one tap. */
+const TAP_PAIR_MS = 800;
+
+export function createPractice(o: PracticeOptions): Practice {
+  const { doc } = o;
+  const reduced = o.reducedMotion ?? (() => { try { return !!doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } });
+  const done = new Set<PracticeItemId>();
+  const el = doc.createElement('section');
+  el.className = 'mc-practice';
+  if (reduced()) el.classList.add('is-still');
+  el.setAttribute('aria-label', PRACTICE_TITLE);
+  doc.body.append(el);
+  let finish: ((r: PracticeResult) => void) | null = null;
+  let off: (() => void) | null = null;
+  let weTurnedOn = false;
+  let left = false;
+  let reviewAsked = false;
+  let lastTap = -Infinity;
+  let lastBtn = -Infinity;
+  const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+  const settle = (r: PracticeResult): void => { const f = finish; finish = null; f?.(r); };
+
+  function button(cls: string, text: string, primary = false): HTMLButtonElement {
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.className = `mc-btn${primary ? ' primary' : ''} ${cls}`;
+    b.textContent = text;
+    return b;
+  }
+
+  function consent(): void {
+    el.innerHTML = `<h2 class="mc-practice-title"></h2><p class="mc-practice-text"></p><div class="mc-practice-actions"></div>`;
+    el.querySelector('.mc-practice-title')!.textContent = PRACTICE_TITLE;
+    el.querySelector('.mc-practice-text')!.textContent = PRACTICE_CONSENT;
+    const on = button('mc-practice-on', 'Turn on camera', true);
+    const skip = button('mc-practice-skip', 'Skip');
+    el.querySelector('.mc-practice-actions')!.append(on, skip);
+    on.addEventListener('click', () => { void start(on); });
+    skip.addEventListener('click', () => settle('skipped'));
+  }
+
+  async function start(on: HTMLButtonElement): Promise<void> {
+    on.disabled = true;
+    on.textContent = 'Starting camera…';
+    let r: { ok: boolean; why?: string };
+    try { r = await o.hands.set(true); } catch (err) { r = { ok: false, why: err instanceof Error ? err.message : String(err) }; }
+    if (left) { if (r.ok) await o.hands.set(false).catch(() => undefined); return; }
+    if (!r.ok) { noCamera(r.why); return; }
+    weTurnedOn = true;
+    off = o.hands.onEvent(onEvent);
+    checklist();
+  }
+
+  function noCamera(why?: string): void {
+    el.innerHTML = `<h2 class="mc-practice-title"></h2><p class="mc-practice-text mc-practice-off"></p><p class="mc-practice-why"></p>`;
+    el.querySelector('.mc-practice-title')!.textContent = PRACTICE_TITLE;
+    el.querySelector('.mc-practice-off')!.textContent = PRACTICE_NO_CAMERA;
+    const w = el.querySelector<HTMLElement>('.mc-practice-why')!;
+    if (why) w.textContent = why; else w.remove();
+    settle('no-camera');
+  }
+
+  function checklist(): void {
+    el.innerHTML = `<h2 class="mc-practice-title"></h2><p class="mc-practice-look" hidden></p><ol class="mc-practice-list"></ol><p class="mc-practice-note" hidden></p><div class="mc-practice-actions"></div>`;
+    el.querySelector('.mc-practice-title')!.textContent = PRACTICE_TITLE;
+    el.querySelector('.mc-practice-look')!.textContent = PRACTICE_LOOK;
+    el.querySelector('.mc-practice-note')!.textContent = PRACTICE_REVIEW_NOTE;
+    const list = el.querySelector('.mc-practice-list')!;
+    for (const it of PRACTICE_ITEMS) {
+      const li = doc.createElement('li');
+      li.className = 'mc-practice-item';
+      li.dataset.item = it.id;
+      li.innerHTML = `<span class="mc-practice-hint" aria-hidden="true"></span><span class="mc-practice-body"><span class="mc-practice-label"></span><span class="mc-practice-how"></span></span><span class="mc-practice-tick" aria-hidden="true"></span>`;
+      li.querySelector('.mc-practice-hint')!.textContent = it.glyph;
+      li.querySelector('.mc-practice-hint')!.classList.add(`is-${it.id}`);
+      li.querySelector('.mc-practice-label')!.textContent = it.label;
+      li.querySelector('.mc-practice-how')!.textContent = it.how;
+      if (it.id === 'click') {
+        const tap = button('mc-practice-tap', 'Tap me', true);
+        tap.addEventListener('click', () => { lastBtn = now(); if (lastBtn - lastTap <= TAP_PAIR_MS) tick('click'); });
+        li.querySelector('.mc-practice-body')!.append(tap);
+      }
+      list.append(li);
+    }
+    const stop = button('mc-practice-done', 'Done — camera off');
+    el.querySelector('.mc-practice-actions')!.append(stop);
+    stop.addEventListener('click', () => settle('skipped'));
+    paint();
+  }
+
+  function paint(): void {
+    for (const li of el.querySelectorAll<HTMLElement>('.mc-practice-item')) {
+      const id = li.dataset.item as PracticeItemId;
+      const ok = done.has(id);
+      li.classList.toggle('is-done', ok);
+      li.querySelector('.mc-practice-tick')!.textContent = ok ? '✓' : '';
+      li.setAttribute('aria-label', `${PRACTICE_ITEMS.find((x) => x.id === id)!.label}${ok ? ', done' : ''}`);
+    }
+    // The next one to try is highlighted.
+    const next = PRACTICE_ITEMS.find((x) => !done.has(x.id))?.id;
+    for (const li of el.querySelectorAll<HTMLElement>('.mc-practice-item')) li.classList.toggle('is-next', li.dataset.item === next);
+  }
+
+  function tick(id: PracticeItemId): void {
+    if (done.has(id) || finish === null) return;
+    done.add(id);
+    paint();
+    // Point and click done: the tour opens the prepared review for the thumbs up.
+    if (done.has('point') && done.has('click') && !reviewAsked && !done.has('approve')) {
+      reviewAsked = true;
+      el.querySelector<HTMLElement>('.mc-practice-note')!.hidden = false;
+      void o.openReview().catch(() => { reviewAsked = false; });
+    }
+    if (done.size === PRACTICE_ITEMS.length) settle('finished');
+  }
+
+  function onEvent(ev: HandPracticeEvent): void {
+    if (finish === null) return;
+    switch (ev.kind) {
+      case 'palmCursor': {
+        const look = el.querySelector<HTMLElement>('.mc-practice-look');
+        if (look) look.hidden = !ev.locked;
+        if (ev.cursors > 0 && !ev.locked) tick('point');
+        break;
+      }
+      case 'fistTap':
+        lastTap = now();
+        if (lastTap - lastBtn <= TAP_PAIR_MS) tick('click');
+        break;
+      case 'boardMove': tick('drag'); break;
+      case 'twoFistZoom': tick('zoom'); break;
+      case 'gesture':
+        if (ev.key === 'R:thumbsUp' && ev.label === 'Approve') tick('approve');
+        break;
+      default: break;
+    }
+  }
+
+  return {
+    el,
+    run() {
+      return new Promise<PracticeResult>((resolve) => {
+        finish = resolve;
+        consent();
+      });
+    },
+    skip: () => settle('skipped'),
+    async leave() {
+      left = true;
+      off?.(); off = null;
+      settle('skipped');
+      if (weTurnedOn && o.hands.isOn()) { weTurnedOn = false; await o.hands.set(false).catch(() => undefined); }
+      // The consent / checklist goes; a "camera is off" note stays until the tour ends.
+      if (!el.querySelector('.mc-practice-off')) el.remove();
+    },
+    done: () => done,
+  };
+}

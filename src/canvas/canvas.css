@@ -2245,3 +2245,55 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
 .mc-realroom-caption { margin: 0; color: #4A453D; text-wrap: pretty; }
 /* No room beside the tour panel: the card stays out of the way. */
 @media (max-width: 640px), (max-height: 600px) { .mc-realroom { display: none; } }
+
+/* The tour's optional hand practice (tourPractice.ts): bottom left, above the
+   zoom controls, clear of the tour panel. */
+.mc-tour.is-practice .mc-tour-pause,
+.mc-tour.is-practice .mc-tour-hands,
+.mc-tour.is-ended .mc-tour-hands { display: none; }
+.mc-tour-end-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.mc-practice {
+  position: fixed; left: 16px; bottom: 92px; z-index: 10045;
+  width: min(340px, calc(100vw - 32px)); max-height: calc(100vh - 120px); overflow: auto;
+  box-sizing: border-box; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+  border-radius: 14px; border: 1px solid rgb(0 0 0 / 0.12);
+  background: rgb(255 255 255 / 0.97); color: #1F1A14; box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.mc-practice-title { margin: 0; font-size: 17px; font-weight: 650; }
+.mc-practice-text, .mc-practice-why, .mc-practice-note, .mc-practice-look { margin: 0; text-wrap: pretty; }
+.mc-practice-why, .mc-practice-note { color: #5A544B; font-size: 13px; }
+.mc-practice-look { color: #7A4A12; font-weight: 600; }
+.mc-practice-look[hidden], .mc-practice-note[hidden] { display: none; }
+.mc-practice-off { font-weight: 600; }
+.mc-practice-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.mc-practice .mc-btn {
+  min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600; border-radius: 10px;
+  color: #1F1A14; background: #FFFFFF; border: 1px solid #D9D2C7; cursor: pointer;
+}
+.mc-practice .mc-btn.primary { background: #9A5F1C; border-color: #9A5F1C; color: #FFFFFF; }
+.mc-practice .mc-btn:disabled { opacity: 0.6; cursor: default; }
+.mc-practice .mc-btn:focus-visible { outline: 2px solid #9A5F1C; outline-offset: 2px; }
+.mc-practice-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mc-practice-item { display: grid; grid-template-columns: 36px 1fr 22px; gap: 8px; align-items: center;
+  padding: 6px 8px; border-radius: 10px; border: 1px solid transparent; }
+.mc-practice-item.is-next { border-color: #E8C48F; background: #FFF8EC; }
+.mc-practice-item.is-done { color: #3F6B3A; }
+.mc-practice-body { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.mc-practice-label { font-weight: 600; }
+.mc-practice-how { font-size: 12.5px; color: #5A544B; }
+.mc-practice-tick { font-size: 18px; font-weight: 700; color: #2F7A3A; text-align: center; }
+.mc-practice-tap { margin-top: 4px; min-height: 48px !important; padding: 0 22px !important; }
+.mc-practice-item.is-next .mc-practice-tap { box-shadow: 0 0 0 4px rgb(232 163 60 / 0.45); }
+.mc-practice-hint { font-size: 22px; text-align: center; display: inline-block; }
+.mc-practice-item.is-next .mc-practice-hint.is-point { animation: mc-practice-slide 1.6s ease-in-out infinite; }
+.mc-practice-item.is-next .mc-practice-hint.is-click { animation: mc-practice-tap 1.1s ease-in-out infinite; }
+.mc-practice-item.is-next .mc-practice-hint.is-approve { animation: mc-practice-hold 2s ease-in-out infinite; }
+.mc-practice-item.is-next .mc-practice-hint.is-drag { animation: mc-practice-slide 1.6s ease-in-out infinite; }
+.mc-practice-item.is-next .mc-practice-hint.is-zoom { animation: mc-practice-zoom 1.6s ease-in-out infinite; }
+@keyframes mc-practice-slide { 0%, 100% { transform: translateX(-5px); } 50% { transform: translateX(5px); } }
+@keyframes mc-practice-tap { 0%, 100% { transform: scale(1); } 40% { transform: scale(0.78); } }
+@keyframes mc-practice-hold { 0%, 100% { transform: translateY(0); opacity: 0.7; } 50% { transform: translateY(-3px); opacity: 1; } }
+@keyframes mc-practice-zoom { 0%, 100% { letter-spacing: -2px; } 50% { letter-spacing: 6px; } }
+.mc-practice.is-still .mc-practice-hint { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .mc-practice-hint { animation: none !important; } }

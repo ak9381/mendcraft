@@ -545,6 +545,8 @@ if (tourMod && tourReplies && handle) {
     root,
     badge: tourMod.tourBadgeText(tourReplies),
     paired: () => !!h.edgeLayout().right || !!h.edgeLayout().left,
+    // The optional hand practice at the end: the camera starts only on its consent button.
+    hands: h.hands,
     onError: (step, err) => console.warn(`[mendcraft] tour step ${step + 1}: ${err instanceof Error ? err.message : String(err)}`),
   });
   afterFirstPaint(() => { setTimeout(() => { void player.start(); }, 1200); });
