@@ -237,12 +237,14 @@ export function workerScript(source: string): string {
   var listen = self.addEventListener.bind(self);
   var stringify = JSON.stringify, parse = JSON.parse, Str = String;
   var blocked = function (n) { return function () { throw new Error(n + ' is blocked in the connector sandbox'); }; };
+  // Every function kind's constructor first (taken from real functions, not
+  // the global names, which are replaced next): no code from strings.
+  var protos = [Object.getPrototypeOf(function () {}), Object.getPrototypeOf(function* () {}), Object.getPrototypeOf(async function () {}), Object.getPrototypeOf(async function* () {})];
+  for (var j = 0; j < protos.length; j++) Object.defineProperty(protos[j], 'constructor', { value: blocked('Function'), writable: false, configurable: false });
   var names = ${JSON.stringify(WORKER_BLOCKED_GLOBALS)};
   for (var i = 0; i < names.length; i++) {
     Object.defineProperty(self, names[i], { value: blocked(names[i]), writable: false, configurable: false, enumerable: false });
   }
-  var protos = [Function.prototype, Object.getPrototypeOf(function* () {}), Object.getPrototypeOf(async function () {}), Object.getPrototypeOf(async function* () {})];
-  for (var j = 0; j < protos.length; j++) Object.defineProperty(protos[j], 'constructor', { value: blocked('Function'), writable: false, configurable: false });
   var done = false;
   listen('message', function (e) {
     if (done) return; done = true;

@@ -66,9 +66,10 @@ import { createDeviceSurfaceIndex } from './deviceSurfaceIndex';
 import { createLocalNetworkCheck, BULB_UNREACHABLE_LINE } from './localNetwork';
 import { duplicateBoards, isNativePhoneApp, remoteBoardTarget } from './remoteBoards';
 import { connectedDeviceRows, PHONE_FRESH_MS, DASHBOARD_TITLE, type ConnectedInput, type DeviceRow } from './connectedDevices';
-import { connectorState, createConnectorGate, createUnreachableLampConnector, createWizAwareConnector, isWizDevice, type ApprovedConnector, type BridgeStatus, type LampConnector } from './wizDevices';
+import { connectorState, createConnectorGate, createUnreachableLampConnector, createWizAwareConnector, isWizDevice, type ApprovedConnector, type BridgeStatus, type CodeRunDeps, type LampConnector } from './wizDevices';
 import { buildConnectorPrompt, CONNECTOR_ROUTE_LINE, CONNECTOR_SENT as CONNECTOR_SENT_WORDS, connectorArtifactId, lampConnectorKey, parseConnectorReply, WIZ_LAMP_IDENTITY } from './connectorTurn';
 import { isPrivateIPv4 } from '../devices/connector';
+import { CODE_CALL_MS, createWorkerSandbox, MAX_CODE_BYTES, type CodeSandbox } from '../devices/connectorCode';
 import { getLanPlugin } from '../devices/native';
 import { artifactId, coerceArtifact, frameIdOfArtifactId, type Artifact, type ArtifactBy } from '../artifacts/artifact';
 import { createMemoryArtifactStore, type ArtifactStore } from '../artifacts/store';
@@ -135,7 +136,7 @@ import { mountToolPalette } from './toolPalette';
 import { cloudReceivedDetail, logTurnReceipt, MODEL_PANELS_HTML, mountModelPanels } from './modelPanels';
 import { mountDraggablePanel, mountResizablePanel } from './dragPanel';
 import { mountEditBoard, topLevelOf, type EditEl, type EditItemRef } from './editBoard';
-import { combineFacts, connectorChanges, madeByFacts, planGenerateChanges, createReviewReceipts, engineName, mountReviewDialog, type ReviewFacts } from './reviewDialog';
+import { combineFacts, connectorChanges, connectorCodeChange, formatReviewBytes, madeByFacts, planGenerateChanges, createReviewReceipts, engineName, mountReviewDialog, type ReviewFacts } from './reviewDialog';
 import { diffPlanDocs, diffPlans, diffTile, languagePackChanges } from './planDiff';
 import { AI_PANEL_ALWAYS_OPEN, createActivityLog } from './activityLog';
 import { createActivityBroadcast } from './activityFeed';
@@ -203,6 +204,9 @@ export interface CanvasOptions {
   /** Approved connector artifacts (checked at load): a lamp whose connector
    *  is here runs on it, through the fixed bridge client only. */
   connectors?: readonly Artifact[];
+  /** Where approved connector CODE runs (default: a sealed Blob Web Worker;
+   *  null: no sandbox, so the code is not run and the data connector is used). */
+  codeSandbox?: CodeSandbox | null;
   /** A connector she just approved, to be stored by the caller. */
   onConnector?: (a: Artifact) => void;
   /** Language packs she approved before (checked at load): asking for one
@@ -1854,16 +1858,24 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     if (wizClient && !isPrivateIPv4(lampIps.get(deviceId) ?? '')) return 'built-in';
     return a.data as unknown as ApprovedConnector;
   }
+  // Approved connector CODE runs only here: in the sandbox, one call per
+  // step of a press, each request it returns checked before it is sent.
+  let codeRuns = 0;
+  const codeDeps: CodeRunDeps = {
+    sandbox: opts.codeSandbox !== undefined ? opts.codeSandbox : createWorkerSandbox(),
+    onCodeFallback: (line) => { say(line, { speak: true }); },
+    onCodeRun: (n) => { codeRuns++; panels.forEngine('gemini').log('note', `Connector code ran in the sandbox · ${n} request${n === 1 ? '' : 's'} checked`); },
+  };
   const lampConnector = wizClient
     ? createWizAwareConnector({
       client: wizClient, fallback: simulatedConnector, status: bridgeStatus, bulbIp: (id) => lampIps.get(id) ?? '', honest: liveLamps,
-      connectorFor: lampConnectorFor, native: getLanPlugin() ?? undefined,
+      connectorFor: lampConnectorFor, native: getLanPlugin() ?? undefined, code: codeDeps,
       // Bridge dropped mid-session: every WiZ lamp shows "Not reachable" now (not a working tile).
       onDown: () => { bridgeWentDown(); },
       // A refused press is a good moment to look again (throttled).
       onRefusedUnreachable: () => { void rediscoverLamps(); },
     })
-    : liveLamps ? createUnreachableLampConnector(simulatedConnector) : createConnectorGate(simulatedConnector, lampConnectorFor);
+    : liveLamps ? createUnreachableLampConnector(simulatedConnector) : createConnectorGate(simulatedConnector, lampConnectorFor, codeDeps);
   // Speaker tiles play through Spotify when she is connected; ?sim=1 stays fully simulated.
   const spOpts = (): spotifyApi.SpotifyApiOptions => ({
     // Path + short query only (redacted in the api layer); never a token.
@@ -2157,7 +2169,8 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     for (const [id, d] of Object.entries(store.all())) {
       if (!isWizDevice(id) || (d.cls && d.cls !== 'lamp')) continue;
       const want = connectorState(lampConnectorFor(id));
-      const by = want === 'generated' ? connectorMakerLine(connectorArtifacts.get(lampConnectorKey())?.by) : '';
+      const art = connectorArtifacts.get(lampConnectorKey());
+      const by = want === 'generated' ? connectorMakerLine(art?.by, !!(art?.data as { code?: unknown } | undefined)?.code) : '';
       if (d.connector !== want || (d.connectorBy ?? '') !== by) store.patch(id, { connector: want, connectorBy: by });
     }
   }
@@ -2168,11 +2181,13 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     if (connectorReplayRoute === null) connectorReplayRoute = replayRouteIn(opts.engines?.gemini?.('connector')?.routeLine) ?? undefined;
     return connectorReplayRoute;
   };
-  /** "Connector by Gemini"; a test build's replayed one says which kind of reply it was. */
-  function connectorMakerLine(by: ArtifactBy | undefined): string {
+  /** "Connector by Gemini" ("Connector code by Gemini" when it carries code);
+   *  a test build's replayed one says which kind of reply it was. */
+  function connectorMakerLine(by: ArtifactBy | undefined, code = false): string {
     if (!by) return '';
-    if (by === 'replay') return `Connector by ${connectorRoute() ?? 'Replay'}`;
-    return `Connector by ${by === 'person' ? 'you' : engineName(by)}`;
+    const what = code ? 'Connector code' : 'Connector';
+    if (by === 'replay') return `${what} by ${connectorRoute() ?? 'Replay'}`;
+    return `${what} by ${by === 'person' ? 'you' : engineName(by)}`;
   }
   syncConnectorLabels();
   /** The bridge stopped answering: mark every WiZ lamp so (live: "Not
@@ -5042,8 +5057,8 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
       say(why, { speak: true }); return;
     }
     await finishSwarm();
-    const { connector, intents } = r.value;
-    panels.forEngine('gemini').log('replied', `Lamp connector ready · ${connector.actions.length} actions`);
+    const { connector, intents, code } = r.value;
+    panels.forEngine('gemini').log('replied', `Lamp connector ready · ${connector.actions.length} actions${code ? ` · code ${formatReviewBytes(code.bytes)}` : ''}`);
     const id = connectorArtifactId(connector.key);
     const prev = connectorArtifacts.get(connector.key);
     const title = 'Connect the lamp';
@@ -5055,12 +5070,12 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         reviewDialog.close();
         const by: ArtifactBy = replayRouteIn(sent.routeLine) ? 'replay' : 'gemini';
         // Checked again as the artifact it becomes, exactly as a reload will check it.
-        const art = coerceArtifact({ id, kind: 'connector', v: (prev?.v ?? 0) + 1, title: `${connector.brand} ${connector.deviceKind}`.replace(/[<>]/g, '').slice(0, 80), data: { connector, intents }, by, at: Date.now(), status: 'approved' });
+        const art = coerceArtifact({ id, kind: 'connector', v: (prev?.v ?? 0) + 1, title: `${connector.brand} ${connector.deviceKind}`.replace(/[<>]/g, '').slice(0, 80), data: { connector, intents, ...(code ? { code } : {}) }, by, at: Date.now(), status: 'approved' });
         if (!art.ok) { say(`Couldn’t keep the connector: ${art.error}. Nothing changed.`, { speak: true }); return; }
         connectorArtifacts.set(connector.key, art.value);
         opts.onConnector?.(art.value);
         syncConnectorLabels();
-        say('The lamp now runs on the connector you approved.', { speak: true });
+        say(code ? 'The lamp now runs on the connector code you approved, in a sealed sandbox.' : 'The lamp now runs on the connector you approved.', { speak: true });
         if (focusId) approvedChange(focusId);
         bodyLanguage('yes');
       },
@@ -5068,11 +5083,14 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     });
     showReview({
       title, card, extra: buildReviewExtra(),
-      changes: connectorChanges(connector, intents),
+      changes: [...(code ? [connectorCodeChange(code, replayRouteIn(sent.routeLine) ? 'Replay' : 'Gemini')] : []), ...connectorChanges(connector, intents)],
       notes: [
         ...(r.notes ?? []),
-        'This is data, not code. It runs only through the fixed lamp bridge, which checks every value again.',
+        code
+          ? `Gemini wrote code (${formatReviewBytes(code.bytes)}). Nothing runs until you approve. It then runs only in a sealed sandbox with no network, ${CODE_CALL_MS} ms per call, and every request it returns is checked again (your Wi-Fi only, allowed ports) before the lamp bridge sends it. If the code fails, the data connector below is used.`
+          : 'This is data, not code. It runs only through the fixed lamp bridge, which checks every value again.',
       ],
+      ...(code ? { code: { source: code.source, bytes: code.bytes, check: `Passed every check: ${formatReviewBytes(code.bytes)} of ${formatReviewBytes(MAX_CODE_BYTES)}; no imports, network, timers, loops, eval, globals or prototypes.` } } : {}),
       facts: reviewFacts(sent, utterance),
     }, { tokens: [sent], facts: () => reviewFacts(sent, utterance) });
   }
@@ -7833,6 +7851,8 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   function setTalkCaption(text: string | null): void { micFab?.setCaption(text); }
   function setTalkError(text: string): void { micFab?.setError(text); }
   return {
+    /** How many presses the approved connector code answered (checked) so far. */
+    codeRuns: () => codeRuns,
     run, focus, overview, save, keep, drop, undo, store, snapshot, history: () => history.list(), frames: () => reg.list(), setTalkCaption, setTalkError, setFacing, setRouteBadge, showRemoteBoard, clearRemoteBoards, receivedBy, makerOf, isReceivedFrame: (frameId: string) => receivedFrames.has(frameId), sharedBoards: () => new Set([...boardEdge.sharedBoards(), ...sentOtherwise]) as ReadonlySet<string>, destroy,
     /** Status lines said so far (a mark, then the lines said since it). */
     statusMark: () => statusBase + statusLog.length,

@@ -203,6 +203,17 @@ export interface ReviewDialogModel {
    *  and how the controls behave. */
   notes?: string[] | null;
   facts?: ReviewFacts | null;
+  /** Code Gemini wrote (a connector's on() handler): shown in full behind
+   *  "Show the code", with its size and what its check found. */
+  code?: ReviewCode | null;
+}
+
+/** The code a review shows. Shown as text, never run or parsed as HTML. */
+export interface ReviewCode { source: string; bytes: number; check: string }
+
+/** The plan row for a connector's code: who wrote it, its size, its check. */
+export function connectorCodeChange(code: { bytes: number }, by = 'Gemini'): PlanChange {
+  return { op: 'add', label: `Code: ${by} wrote code`, detail: `${formatReviewBytes(code.bytes)} · passed every check · runs in a sealed sandbox, no network` };
 }
 
 export interface ReviewDialog {
@@ -328,12 +339,18 @@ export function mountReviewDialog(
   const planList = el(doc, 'ol', 'mc-review-plan-list');
   const notesEl = el(doc, 'ul', 'mc-review-notes');
   notesEl.hidden = true;
+  const codeEl = el(doc, 'details', 'mc-review-code');
+  const codeSum = el(doc, 'summary', 'mc-review-code-sum', 'Show the code');
+  const codeCheck = el(doc, 'p', 'mc-review-code-check');
+  const codePre = el(doc, 'pre', 'mc-review-code-src');
+  codeEl.append(codeSum, codeCheck, codePre);
+  codeEl.hidden = true;
   const cardHost = el(doc, 'div', 'mc-review-card-host');
   const extraEl = el(doc, 'div', 'mc-review-extra');
   const moreEl = el(doc, 'details', 'mc-review-more');
   const moreSum = el(doc, 'summary', 'mc-review-more-sum', 'Show the work');
   moreEl.append(moreSum, extraEl);
-  planSec.append(planHead, planList, notesEl, cardHost, moreEl);
+  planSec.append(planHead, planList, notesEl, codeEl, cardHost, moreEl);
   const honesty = el(doc, 'footer', 'mc-review-honesty');
   const whyEl = el(doc, 'p', 'mc-review-why');
   const leftEl = el(doc, 'p', 'mc-review-left');
@@ -539,6 +556,11 @@ export function mountReviewDialog(
       notesEl.innerHTML = '';
       for (const n of model.notes ?? []) notesEl.append(el(doc, 'li', 'mc-review-note', n));
       notesEl.hidden = !model.notes?.length;
+      codeEl.hidden = !model.code;
+      codeEl.open = false;
+      codeSum.textContent = model.code ? `Show the code (${formatReviewBytes(model.code.bytes)})` : 'Show the code';
+      codeCheck.textContent = model.code?.check ?? '';
+      codePre.textContent = model.code?.source ?? '';
       cardHost.innerHTML = '';
       cardHost.append(model.card);
       cardHost.classList.toggle('is-proxy-only', !!changes);

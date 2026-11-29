@@ -170,6 +170,11 @@ describe('the worker sandbox', () => {
     expect(s.startsWith('"use strict";')).toBe(true);
     expect(s.indexOf("post({ t: 'boot' })")).toBeLessThan(codeAt);
     expect(s).not.toMatch(/^export /m);
+    // The function constructors are sealed from real functions BEFORE the
+    // global name Function is replaced (a browser run caught the other order).
+    expect(s.indexOf('Object.getPrototypeOf(function () {})')).toBeGreaterThan(-1);
+    expect(s.indexOf('Object.getPrototypeOf(function () {})')).toBeLessThan(s.indexOf('var names'));
+    expect(s).not.toMatch(/\bFunction\.prototype\b/);
   });
   it('a reply is taken once the worker answers, and the worker is terminated', async () => {
     const { made, makeWorker } = fakeWorkers();

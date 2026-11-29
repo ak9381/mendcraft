@@ -795,6 +795,11 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
    here; the review's own Approve/Reject/Ask buttons are the only visible
    decision controls. */
 .mc-review-card-host .mc-proposal-actions { display: none; }
+.mc-review-code { margin-top: 10px; font-size: 15px; color: #3A3732; }
+.mc-review-code[hidden] { display: none; }
+.mc-review-code > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.mc-review-code-check { margin: 4px 0 8px; color: #4D6B3A; }
+.mc-review-code-src { margin: 0; padding: 12px; max-height: 260px; overflow: auto; background: #F4F1EA; border-radius: 10px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
 .mc-review-more { margin-top: 10px; font-size: 15px; color: #6E6A63; }
 .mc-review-more[hidden] { display: none; }
 .mc-review-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }

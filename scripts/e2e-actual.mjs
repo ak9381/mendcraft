@@ -745,6 +745,12 @@ async function connector(page) {
   check(text.includes('Replay · written example'), 'the review names the engine: "Replay · written example"');
   check(/When you ask: Brightness/.test(text) && /Set brightness/.test(text), 'the review lists the actions and the intent map rows');
   check(!/192\.168\.|127\.0\.0\.1|38888|wizToken|x-wiz-token/i.test(text), 'the review shows no address and no bridge token');
+  // Gemini's code: said, sized, checked, and its source behind "Show the code".
+  check(/Code: Replay wrote code/.test(text) && /passed every check/.test(text), 'the review says the connector carries code that passed its check');
+  check(/Show the code \(/.test(text) && /Nothing runs until you approve/.test(text), 'the review offers "Show the code" and says nothing runs until Approve');
+  const src = await page.evaluate(() => { const d = document.querySelector('.mc-review-code'); d.open = true; return document.querySelector('.mc-review-code-src')?.textContent ?? ''; });
+  check(/export function on\(intent, params\)/.test(src), 'the code is shown in full');
+  check((await page.evaluate(() => window.__mcCanvas.codeRuns())) === 0, 'the code has not run before Approve');
   check((await connectorArtifacts(page)).length === 0, '0 connector artifacts until Approve');
   await page.evaluate(() => window.__mcCanvas.keep());
   await waitFor(page, () => window.__mcArtifacts.list().then((l) => l.some((a) => a.id === 'connector-wiz-smart-bulb')), 5_000, `artifact ${CONNECTOR_ID} exists`)
@@ -755,17 +761,20 @@ async function connector(page) {
   await waitFor(page, () => { const n = [...document.querySelectorAll('mc-device-tile')][0]?.shadowRoot?.querySelector('[data-connector]'); return n?.getAttribute('data-connector') === 'generated'; }, 5_000, 'the built-in footnote is gone')
     .then((ok) => ok && check(true, 'after Approve the "Built-in WiZ connector" footnote is gone'));
   const made = await page.evaluate(lampTile);
-  check(made?.footnote === 'Connector by Replay · written example', `the tile names the connector's maker (got ${JSON.stringify(made?.footnote)})`);
+  check(made?.footnote === 'Connector code by Replay · written example', `the tile names the connector's maker (got ${JSON.stringify(made?.footnote)})`);
+  check(typeof stored[0].data.code?.source === 'string' && stored[0].data.code.bytes > 0, 'the approved code is stored with the connector');
 
-  // A press runs through the approved connector's checks (a SIM lamp: then the simulated answer).
+  // A press runs the code in the real Web Worker sandbox, checks what it
+  // returns, then (a SIM lamp) the simulated answer.
   await page.evaluate(() => document.querySelector('mc-device-tile').shadowRoot.querySelector('[data-act=toggle]').click());
   await waitFor(page, (id) => window.__mcCanvas.store.get(id)?.on === true && !window.__mcCanvas.store.get(id)?.pending, 5_000, 'the toggle turns the lamp on', LAMP_ID)
     .then((ok) => ok && check(true, 'a press works on the generated connector'));
+  check((await page.evaluate(() => window.__mcCanvas.codeRuns())) === 1, 'the press ran the approved code in the worker sandbox, and its requests passed');
 
   // Back after a reload: the connector is checked again and the footnote stays gone.
   if (!(await open(page, 'sim=1&hands=0'))) return;
   if (!(await waitFor(page, () => !!document.querySelector('mc-device-tile'), 10_000, 'the lamp board is back'))) return;
-  check((await page.evaluate(lampTile))?.footnote === 'Connector by Replay · written example', 'after a reload the lamp still runs on the generated connector, and says who made it');
+  check((await page.evaluate(lampTile))?.footnote === 'Connector code by Replay · written example', 'after a reload the lamp still runs on the generated connector, and says who made it');
 
   // A tampered connector (a port outside the allow-list) is dropped at load: the lamp is back on the built-in one.
   const bad = JSON.parse(JSON.stringify(stored[0]));
@@ -778,6 +787,41 @@ async function connector(page) {
   check((await page.evaluate(lampTile))?.footnote === 'Built-in WiZ connector', 'with the tampered connector dropped, the tile says "Built-in WiZ connector" again');
 }
 SECTIONS.connector = connector;
+
+// ---- codesandbox: the real browser Web Worker that runs connector code ----
+// The module is loaded straight from the dev server, so this is the code the
+// app runs. The worker must refuse the network, stop a runaway call, and
+// return only data. (No lamp, no bridge: the fetch target is this server.)
+async function codesandbox(page) {
+  if (!(await open(page, 'fresh=1&sim=1&hands=0'))) return;
+  const r = await page.evaluate(async () => {
+    const m = await import('/src/devices/connectorCode.ts');
+    const box = m.createWorkerSandbox();
+    if (!box) return { none: true };
+    const here = location.origin + '/canvas.html';
+    // Raw sources straight to the sandbox (the lexer would refuse them first):
+    // this checks the worker's own seal, layer 2 on its own.
+    const net = await box.call(`export function on(i, p) { var out = {}; var names = ['fetch', 'XMLHttpRequest', 'WebSocket', 'importScripts', 'EventSource', 'setTimeout', 'Function', 'eval'];
+      names.forEach(function (n) { try { var f = self[n]; if (n === 'fetch') f('__HERE__'); else if (n === 'XMLHttpRequest' || n === 'WebSocket' || n === 'EventSource') new f('__HERE__'); else if (n === 'importScripts') f('__HERE__'); else if (n === 'setTimeout') f(function () {}, 1); else f('return 1'); out[n] = 'reached'; } catch (e) { out[n] = /blocked in the connector sandbox/.test(String(e && e.message)) ? 'blocked' : 'other: ' + String(e && e.message).slice(0, 80); } });
+      try { (function () {}).constructor('return 1'); out.ctor = 'reached'; } catch (e) { out.ctor = /blocked in the connector sandbox/.test(String(e && e.message)) ? 'blocked' : 'other: ' + String(e && e.message).slice(0, 80); }
+      return out; }`.split('__HERE__').join(here), 'on', {});
+    const t0 = performance.now();
+    const slow = await box.call('export function on() { for (;;) {} }', 'on', {});
+    const slowMs = performance.now() - t0;
+    const after = await box.call('export function on(i, p) { return { transport: "udp", port: 38899, payload: { method: "setPilot", params: { dimming: p.brightness } } }; }', 'brightness', { brightness: 60 });
+    const lexed = m.checkConnectorCode('export function on() { return fetch("x"); }');
+    return { net, slow, slowMs, after, lexed };
+  });
+  if (r.none) { check(false, 'this browser has a Worker sandbox'); return; }
+  const net = r.net.ok ? JSON.parse(r.net.json) : {};
+  check(r.net.ok, `the probe ran in the worker (got ${JSON.stringify(r.net)})`);
+  for (const n of ['fetch', 'XMLHttpRequest', 'WebSocket', 'importScripts', 'EventSource', 'setTimeout', 'Function', 'eval', 'ctor']) check(net[n] === 'blocked', `in the worker, ${n} is blocked (got ${net[n]})`);
+  check(r.slow.ok === false && r.slow.timedOut === true, `a runaway call is stopped (got ${JSON.stringify(r.slow)})`);
+  check(r.slowMs < 1500, `and stopped quickly (${Math.round(r.slowMs)} ms, limit 200 ms per call + worker start)`);
+  check(r.after.ok && JSON.parse(r.after.json).payload.params.dimming === 60, 'after a terminated worker, the next call runs in a fresh one and returns only data');
+  check(r.lexed.ok === false && /fetch/.test(r.lexed.error), 'the static check refuses fetch before any sandbox sees it');
+}
+SECTIONS.codesandbox = codesandbox;
 
 // ---- floorplan: a generated floor plan opens on its own board; a voice edit; both back after a reload ----
 const planDrawing = () => {
@@ -1686,7 +1730,7 @@ async function swoffline() {
 SECTIONS.swoffline = swoffline;
 
 /** Journey order (spec §10); the whole journey, on one page, last. */
-const ORDER = ['boot', 'layout', 'phones', 'devices', 'dashboard', 'speaker', 'gimbal', 'connector', 'floorplan', 'phonelayout', 'persist', 'language', 'break', 'recordmode', 'swoffline', 'journey'];
+const ORDER = ['boot', 'layout', 'phones', 'devices', 'dashboard', 'speaker', 'gimbal', 'connector', 'codesandbox', 'floorplan', 'phonelayout', 'persist', 'language', 'break', 'recordmode', 'swoffline', 'journey'];
 
 async function main() {
   const unordered = Object.keys(SECTIONS).filter((n) => !ORDER.includes(n));
