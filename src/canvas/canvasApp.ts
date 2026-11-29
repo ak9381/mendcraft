@@ -1238,7 +1238,9 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     sim: () => simPhones,
     busy: () => reviewBusy(),
     openPairing: async () => {
-      let id = pairFrame ?? focusId ?? lastFocus;
+      let id = [pairFrame, focusId, lastFocus].find((x) => !!x && !!reg.get(x)) ?? reg.list()[0]?.id ?? null;
+      // Nothing focused (after a reload): pair on a board already there, focused, never a surprise new one.
+      if (id && focusId !== id) { sync(); void focus(id); }
       if (!id || !reg.get(id)) { // no board yet: make and focus one, never blame the relay
         id = reg.add('note', `Board ${reg.list().length + 1}`).id;
         sync(); void focus(id);
