@@ -10,8 +10,8 @@ import {
   createPractice, HANDS_TITLE, PRACTICE_CONSENT, PRACTICE_FINISH, PRACTICE_ITEMS, PRACTICE_LOOK, PRACTICE_NO_CAMERA, PRACTICE_TITLE,
   type PracticeHands,
 } from '../../src/canvas/tourPractice';
-import { createTourPlayer, PRACTICE_REVIEW_ASK, TOUR_END_LINE, type TourStep } from '../../src/canvas/tour';
-import { LAPTOP_GESTURES } from '../../src/canvas/gestureBindings';
+import { APPROVE_POP_LINE, createTourPlayer, NEXT_POP_LINE, PRACTICE_REVIEW_ASK, SETUP_LINE, TOUR_END_LINE, type TourStep } from '../../src/canvas/tour';
+import { LAPTOP_GESTURES, TOUR_NEXT } from '../../src/canvas/gestureBindings';
 import { HAND_PRESS, INTERACTIVE } from '../../src/canvas/handPointer';
 
 /** A fake recognizer: the hands API the canvas gives, driven by the test. */
@@ -390,3 +390,163 @@ describe('"Use my hands": hand control at any point in the tour', () => {
     expect(q('.mc-tour-end-line')?.textContent).toBe(TOUR_END_LINE);
   });
 });
+
+describe('hands first: the tour opens on the hands setup card', () => {
+  /** The fake hands plus the canvas's Register scan. */
+  function regHands(opts: { start?: { ok: boolean; why?: string }; registered?: boolean } = {}) {
+    const f = fakeHands(opts.start);
+    let reg = !!opts.registered;
+    let finishScan: ((ok: boolean) => void) | null = null;
+    const register = vi.fn(() => new Promise<boolean>((r) => { finishScan = (ok) => { reg = ok; r(ok); }; }));
+    const hands: PracticeHands = { ...f.hands, registered: () => reg, register };
+    return { ...f, hands, register, scanDone: (ok = true) => finishScan?.(ok) };
+  }
+  const three = (log: string[]): TourStep[] => [
+    { caption: 'one', async run(c) { log.push('1'); await c.hold(10); log.push('1 done'); } },
+    { caption: 'two', async run(c) { log.push('2'); await c.hold(10); log.push('2 done'); } },
+    { caption: 'three', async run(c) { log.push('3'); await c.hold(10); } },
+  ];
+  const pop = () => q('.mc-tour-pop');
+
+  it('consent first, nothing plays; "Watch without camera" plays it with buttons and never starts the camera', async () => {
+    const f = regHands();
+    const root = document.createElement('div'); document.body.append(root);
+    const log: string[] = [];
+    const p = createTourPlayer({ root, steps: three(log), badge: 'Demo · prepared AI answers · simulated devices', paired: () => true, sleep: tick, hands: f.hands, handsFirst: true });
+    const run = p.start();
+    expect(q('.mc-tour-caption')?.textContent).toBe(SETUP_LINE);
+    expect(q('.mc-hands-consent .mc-practice-text')?.textContent).toBe(PRACTICE_CONSENT);
+    expect(q('.mc-hands-consent .mc-practice-on')?.textContent).toBe('Turn on camera');
+    expect(q('.mc-hands-consent .mc-practice-skip')?.textContent).toBe('Watch without camera');
+    expect(q('.mc-tour-badge')?.textContent).toBe('Demo · prepared AI answers · simulated devices');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(log).toEqual([]);
+    expect(f.set).not.toHaveBeenCalled();
+    q<HTMLButtonElement>('.mc-hands-consent .mc-practice-skip')!.click();
+    await vi.waitFor(() => expect(q('.mc-practice-on')).toBeTruthy()); // the end practice's own consent
+    expect(log).toEqual(['1', '1 done', '2', '2 done', '3']);
+    expect(pop()?.hidden).toBe(true);
+    expect(f.set).not.toHaveBeenCalled();
+    q<HTMLButtonElement>('.mc-practice-skip')!.click();
+    await run;
+    expect(f.set).not.toHaveBeenCalled();
+  });
+
+  it('camera on, then the Register scan, then the walkthrough; each step waits for a thumbs up (the Next popup), which never pauses; camera off at the end', async () => {
+    const f = regHands();
+    const root = document.createElement('div'); document.body.append(root);
+    const log: string[] = [];
+    const p = createTourPlayer({ root, steps: three(log), badge: 'b', paired: () => true, sleep: tick, hands: f.hands, handsFirst: true });
+    const run = p.start();
+    q<HTMLButtonElement>('.mc-hands-consent .mc-practice-on')!.click();
+    await vi.waitFor(() => expect(f.register).toHaveBeenCalledOnce());
+    expect(f.isOn()).toBe(true);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(log).toEqual([]); // registering first
+    f.scanDone(true);
+    await vi.waitFor(() => expect(log).toEqual(['1', '1 done']));
+    // Step one is done: the popup asks for the thumbs up, and the tour waits.
+    await vi.waitFor(() => expect(pop()?.hidden).toBe(false));
+    expect(q('.mc-tour-pop-line')?.textContent).toBe(NEXT_POP_LINE);
+    expect(q('.mc-tour-pop-glyph')?.textContent).toBe('👍');
+    expect(q('.mc-tour-pop-next')?.textContent).toBe('Next step');
+    expect(q('.mc-tour-hint')?.hidden).toBe(false);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(log).toEqual(['1', '1 done']);
+    // R thumbs up resolves to the tour bar's Next step (LAPTOP_GESTURES, TOUR_NEXT) and clicks it.
+    const target = document.querySelector<HTMLButtonElement>(TOUR_NEXT.selector);
+    expect(target).toBe(q('.mc-tour-controls .mc-tour-next'));
+    target!.dispatchEvent(new CustomEvent(HAND_PRESS, { bubbles: true, composed: true }));
+    target!.click();
+    expect(pop()?.hidden).toBe(true);
+    expect(p.isPaused()).toBe(false);
+    await vi.waitFor(() => expect(log).toEqual(['1', '1 done', '2', '2 done']));
+    await vi.waitFor(() => expect(pop()?.hidden).toBe(false));
+    // The popup's own button is the fallback.
+    q<HTMLButtonElement>('.mc-tour-pop-next')!.click();
+    await vi.waitFor(() => expect(log).toEqual(['1', '1 done', '2', '2 done', '3']));
+    await vi.waitFor(() => expect(pop()?.hidden).toBe(false));
+    target!.click();
+    // The end practice: hands already on and registered, so straight to the checklist.
+    await vi.waitFor(() => expect(q('.mc-practice-list')).toBeTruthy());
+    expect(q('.mc-practice-on')).toBeNull();
+    expect(document.querySelector(TOUR_NEXT.selector)).toBeNull(); // no thumbs-up Next in the practice
+    q<HTMLButtonElement>('.mc-practice-done')!.click();
+    await run;
+    expect(p.ended()).toBe(true);
+    await vi.waitFor(() => expect(f.isOn()).toBe(false));
+    expect(pop()?.hidden).toBe(true);
+  });
+
+  it('a review open when the step is done: the popup says thumbs up approves, and approving moves on', async () => {
+    const f = regHands({ registered: true });
+    const root = document.createElement('div'); document.body.append(root);
+    const d = document.createElement('div'); d.className = 'mc-review-dialog'; d.hidden = true;
+    const approve = document.createElement('button'); approve.className = 'mc-review-approve'; d.append(approve); root.append(d);
+    approve.addEventListener('click', () => { d.hidden = true; });
+    const log: string[] = [];
+    const steps: TourStep[] = [
+      { caption: 'ask', async run(c) { d.hidden = false; await c.review(); log.push('asked'); } },
+      { caption: 'approve', async run(c) { await c.approve(); log.push('after'); } },
+    ];
+    const p = createTourPlayer({ root, steps, badge: 'b', paired: () => true, sleep: tick, hands: f.hands, handsFirst: true });
+    void p.start();
+    q<HTMLButtonElement>('.mc-hands-consent .mc-practice-on')!.click();
+    await vi.waitFor(() => expect(log).toEqual(['asked']));
+    expect(f.register).not.toHaveBeenCalled(); // already registered
+    await vi.waitFor(() => expect(q('.mc-tour-pop-line')?.textContent).toBe(APPROVE_POP_LINE));
+    expect(q<HTMLElement>('.mc-tour-pop-next')!.hidden).toBe(true);
+    approve.click(); // what her held thumbs up presses while a review is open
+    await vi.waitFor(() => expect(log).toEqual(['asked', 'after']));
+    p.destroy();
+    await vi.waitFor(() => expect(f.isOn()).toBe(false));
+  });
+
+  it('no camera: the tour starts with buttons at once and the card offers Try again; no choice at all starts it too', async () => {
+    const f = regHands({ start: { ok: false, why: 'Camera blocked.' } });
+    const root = document.createElement('div'); document.body.append(root);
+    const log: string[] = [];
+    const p = createTourPlayer({ root, steps: [{ caption: 'long', async run(c) { log.push('1'); await c.hold(60_000); } }], badge: 'b', paired: () => true, sleep: tick, hands: f.hands, handsFirst: true });
+    void p.start();
+    q<HTMLButtonElement>('.mc-hands-consent .mc-practice-on')!.click();
+    await vi.waitFor(() => expect(log.length).toBeGreaterThan(0));
+    expect(q('.mc-hands-consent .mc-practice-off')?.textContent).toBe(PRACTICE_NO_CAMERA);
+    expect(q('.mc-hands-consent .mc-practice-retry')?.textContent).toBe('Try again');
+    p.destroy();
+    document.body.innerHTML = '';
+
+    const g = regHands();
+    const root2 = document.createElement('div'); document.body.append(root2);
+    const log2: string[] = [];
+    const p2 = createTourPlayer({ root: root2, steps: three(log2), badge: 'b', paired: () => true, sleep: tick, hands: g.hands, handsFirst: true, setupWaitMs: 50 });
+    void p2.start();
+    await vi.waitFor(() => expect(log2.length).toBeGreaterThan(0));
+    expect(q('.mc-hands-consent')).toBeNull();
+    expect(g.set).not.toHaveBeenCalled();
+    expect(q('.mc-tour-use-hands')?.textContent).toBe('Use my hands');
+    p2.destroy();
+  });
+
+  it('Show all boards from the setup card runs it all without the camera', async () => {
+    const f = regHands();
+    const root = document.createElement('div'); document.body.append(root);
+    const log: string[] = [];
+    const p = createTourPlayer({ root, steps: three(log), badge: 'b', paired: () => true, sleep: tick, hands: f.hands, handsFirst: true, frameAll: () => undefined });
+    const run = p.start();
+    q<HTMLButtonElement>('.mc-tour-all')!.click();
+    await run;
+    expect(log).toEqual(['1', '1 done', '2', '2 done', '3']);
+    expect(q('.mc-hands-consent')).toBeNull();
+    expect(f.set).not.toHaveBeenCalled();
+    expect(p.ended()).toBe(true);
+  });
+
+  it('canvasMain starts the tour hands first, with the canvas Register scan; the tour gets a real scan', () => {
+    const main = readFileSync('src/canvas/canvasMain.ts', 'utf8');
+    expect(main).toContain('handsFirst: true,');
+    const app = readFileSync('src/canvas/canvasApp.ts', 'utf8');
+    expect(app).toContain('const simScan = !!opts.sim && !opts.tour;');
+    expect(app).toContain('register(): Promise<boolean> {');
+  });
+});
+

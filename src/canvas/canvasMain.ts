@@ -550,6 +550,9 @@ if (tourMod && tourReplies && handle) {
     paired: () => !!h.edgeLayout().right || !!h.edgeLayout().left,
     // The optional hand practice at the end: the camera starts only on its consent button.
     hands: h.hands,
+    // Hands first: the tour opens on the consent card, then the Register scan;
+    // "Watch without camera" (or no camera) plays it with buttons.
+    handsFirst: true,
     onError: (step, err) => console.warn(`[mendcraft] tour step ${step + 1}: ${err instanceof Error ? err.message : String(err)}`),
   });
   tourRushing = () => player.rushing();

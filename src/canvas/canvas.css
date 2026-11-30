@@ -2257,6 +2257,30 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
 /* "Use my hands" on: the button reads Hands off. The consent card is the practice's. */
 .mc-tour.is-hands .mc-tour-use-hands { border-color: #9A5F1C; color: #7A4A12; }
 .mc-practice-how-line { margin: 0; color: #5A544B; font-size: 13px; text-wrap: pretty; }
+.mc-tour-hint { margin: 0; padding: 6px 8px; border-radius: 10px; background: #FFF8EC; border: 1px solid #E8C48F; color: #5A3A10; font-size: 13px; text-wrap: pretty; }
+.mc-tour-hint[hidden] { display: none; }
+.mc-tour-hint-glyph { font-size: 16px; }
+/* The Next popup (hands on): centred over the canvas, compact, hard to miss. */
+.mc-tour-pop {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 10060;
+  width: max-content; max-width: min(460px, calc(100vw - 32px)); box-sizing: border-box;
+  display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+  border-radius: 18px; border: 2px solid #E8A33C; background: rgb(255 255 255 / 0.98); color: #1F1A14;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.25);
+  font: 15px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.mc-tour-pop[hidden] { display: none; }
+.mc-tour-pop.is-top { bottom: auto; top: 76px; }
+.mc-tour-pop-glyph { font-size: 52px; line-height: 1; display: inline-block; animation: mc-tour-pop-thumb 1.8s ease-in-out infinite; }
+.mc-tour-pop-body { display: flex; flex-direction: column; gap: 2px; }
+.mc-tour-pop-line { font-size: 20px; font-weight: 700; }
+.mc-tour-pop-sub { font-size: 13px; color: #5A544B; }
+.mc-tour-pop .mc-btn { min-height: 44px; padding: 0 16px; font-size: 15px; font-weight: 600; border-radius: 10px;
+  background: #9A5F1C; border: 1px solid #9A5F1C; color: #FFFFFF; cursor: pointer; }
+.mc-tour-pop .mc-btn[hidden] { display: none; }
+@keyframes mc-tour-pop-thumb { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-4px) scale(1.08); } }
+.mc-tour-pop.is-still .mc-tour-pop-glyph { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .mc-tour-pop-glyph { animation: none !important; } }
 .mc-practice {
   position: fixed; left: 16px; bottom: 92px; z-index: 10045;
   width: min(340px, calc(100vw - 32px)); max-height: calc(100vh - 120px); overflow: auto;

@@ -5521,7 +5521,13 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   // auto-starts and Cancel leaves the canvas exactly as it was; ?sim=1 runs
   // a scripted replay of the same UI so the demo needs no camera.
   const regStorage = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
-  const scanFlow = createScanFlow(opts.sim ? SCAN_SIM : SCAN_DEFAULTS);
+  // The judges tour has simulated devices but a real camera: its scan is the
+  // real one (a judge registers their own face and hands), never the replay.
+  const simScan = !!opts.sim && !opts.tour;
+  const scanFlow = createScanFlow(simScan ? SCAN_SIM : SCAN_DEFAULTS);
+  /** Waiting on the scan's outcome (CanvasHandle.hands.register). */
+  const scanWaiters: ((registered: boolean) => void)[] = [];
+  const flushScanWaiters = (ok: boolean): void => { for (const w of scanWaiters.splice(0)) w(ok); };
   let replayTimer: ReturnType<typeof setInterval> | null = null;
   const regChip = typeof document !== 'undefined' ? document.createElement('div') : null;
   if (regChip) {
@@ -5565,6 +5571,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
   }
   function closeScan(message?: string): void {
+    flushScanWaiters(!!loadOwner(regStorage));
     stopReplay();
     scanPanel?.close();
     if (message) say(message);
@@ -5575,7 +5582,8 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     storeOwner(regStorage, owner);
     // In ?sim=1 there is no real face to re-acquire — the stored owner and the
     // chip are the demo; locking presence would only flap to "paused".
-    if (!opts.sim) applyOwnerLock(owner);
+    if (!simScan) applyOwnerLock(owner);
+    flushScanWaiters(true);
     setRegChip('Registered');
     refreshRegisterLabels();
     say('Registered. Tracking is locked to you.', { speak: true });
@@ -5735,7 +5743,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     // same hole pass 1 closed for teach and the phone menu sheet.
     if (reviewDialog.isOpen()) { say('Finish the review first — keep or drop, then register.'); return; }
     scanFlow.reset();
-    if (opts.sim) {
+    if (simScan) {
       // Scripted replay: feed the flow whatever its current step asks for.
       scanPanel.open();
       stopReplay();
@@ -5764,7 +5772,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     handRouter.presence(f, now);
     pushAttention();
     if (f.aspect && f.aspect > 0) handCameraAspect = f.aspect;
-    if (opts.sim) return; // replay drives the sim scan; no chip churn either
+    if (simScan) return; // replay drives the sim scan; no chip churn either
     if (scanPanel?.isOpen()) {
       const op = f.faces.find((x) => x.isOperator) ?? f.faces[0] ?? null;
       const st = scanFlow.update({
@@ -5780,7 +5788,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     if (f.registered) setRegChip(f.paused ? 'Paused — face the camera to resume' : 'Registered');
   }
   function restoreOwnerLock(): void {
-    if (opts.sim) return;
+    if (simScan) return;
     const owner = loadOwner(regStorage);
     if (owner) { applyOwnerLock(owner); setRegChip('Registered'); }
   }
@@ -7892,6 +7900,20 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         return { ok: handsOn === on };
       },
       onEvent: (cb: (ev: HandPracticeEvent) => void): (() => void) => { handPracticeSubs.add(cb); return () => { handPracticeSubs.delete(cb); }; },
+      /** Someone registered their face and hands this session (the Register scan). */
+      registered: (): boolean => !!loadOwner(regStorage),
+      /** The same Register scan the canvas offers (face, left palm, right
+       *  palm). true once registered; false when it was cancelled or could not open. */
+      register(): Promise<boolean> {
+        if (loadOwner(regStorage)) return Promise.resolve(true);
+        if (!handsOn) return Promise.resolve(false); // the camera comes first (set(true))
+        return new Promise<boolean>((resolve) => {
+          scanWaiters.push(resolve);
+          openScan();
+          // Could not open (a review on screen): say so now.
+          if (!scanPanel?.isOpen()) flushScanWaiters(false);
+        });
+      },
     },
     /** Say a status line (the phone's relay refusals). */
     say: (line: string) => say(line),

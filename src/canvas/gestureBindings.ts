@@ -5,7 +5,7 @@
 // button exists (point at a device), a line for the app's own run() router.
 //
 // Context rules: R thumbs up = Approve while a review is open, else press the
-// palm-highlighted button. R thumbs down = Reject while a review is open,
+// palm-highlighted button (in the judges tour with hands on: Next step). R thumbs down = Reject while a review is open,
 // else close the open dialog / menu / Tools.
 
 import { MIXED_KEY, MIXED_KEY_MIRROR, keyShapes, keySide, type GestureKey } from './gestureHold';
@@ -32,8 +32,9 @@ export interface GestureBinding {
 const PLAN_REMOVE = { selector: '.mc-plan-hand-on .mc-plan-remove', label: 'Remove' } as const;
 // With the Tools palette open, L peace keeps meaning Tools (it closes it).
 const PLAN_ROTATE = { selector: '.mc-plan-hand-on .mc-plan-rotate', label: 'Rotate', unless: '.mc-tools-chip[aria-expanded="true"]' } as const;
-/** The judges tour's end card (tour.ts): R thumbs up opens the live app. */
-const TOUR_LIVE = { selector: '.mc-tour-end .mc-tour-live', label: 'Try it live' } as const;
+/** The judges tour with hands on (tour.ts): with no review open, R thumbs up
+ *  presses the tour's Next step (not in its hand practice, not at its end). */
+export const TOUR_NEXT = { selector: '.mc-tour.is-hands:not(.is-practice):not(.is-ended) .mc-tour-next', label: 'Next step' } as const;
 
 /** Where a binding's badge sits / what it presses first, in priority order. */
 export function badgeSelectors(b: GestureBinding): string[] {
@@ -45,7 +46,7 @@ const chip = (n: number) => `.mc-next > button.mc-next-chip:nth-of-type(${n})`;
 
 /** Laptop / tablet canvas. */
 export const LAPTOP_GESTURES: readonly GestureBinding[] = [
-  { key: 'R:thumbsUp', label: 'Approve', targets: ['.mc-review-approve', '.mc-proposal-keep'], context: 'approveOrPress', when: [TOUR_LIVE] },
+  { key: 'R:thumbsUp', label: 'Approve', targets: ['.mc-review-approve', '.mc-proposal-keep'], context: 'approveOrPress', when: [TOUR_NEXT] },
   { key: 'R:thumbsDown', label: 'Reject', targets: ['.mc-review-reject', '.mc-proposal-drop'], context: 'declineOrClose', when: [PLAN_REMOVE] },
   { key: 'R:one', label: 'Next step 1', targets: [chip(1)] },
   { key: 'R:peace', label: 'Next step 2', targets: [chip(2)] },

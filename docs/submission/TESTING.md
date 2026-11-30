@@ -7,15 +7,21 @@ answers · simulated devices" the whole time. At the approve, lamp and gimbal
 steps a "Real room" card plays short clips of our own footage, labelled "Real
 room · our footage, 28–29 Nov". No microphone, no keys. Press **Try it live** to
 open the real canvas. **Show all boards** skips ahead: it runs every step left
-at once and zooms out to show every board. **Use my hands** turns on hand
-control at any point (it asks first, the camera starts only on **Turn on
-camera**): point with an open palm and close and open your hand to press Show
-all boards, Next step, Pause, Restart or Try it live. On the last card a held
-right thumbs up also opens Try it live. The camera turns off on Restart or when
-you leave.
+at once and zooms out to show every board.
+
+**Hands first:** the tour opens on a "Use your hands" card. **Turn on camera**
+(the only thing that starts it), then the canvas's Register scan (face, left
+palm, right palm), then the walkthrough starts. Each step then waits for a
+held right thumbs up; a popup says "Thumbs up for the next step" and has a Next
+step button too. While a review is open the thumbs up approves it instead.
+Point with an open palm and close and open your hand to press Show all boards
+or Try it live. **Watch without camera**, a camera that fails, or 20 seconds
+with no choice: the tour plays by itself with buttons. **Use my hands** in the
+tour bar turns hands on or off later. The camera turns off when the tour ends,
+restarts or you leave.
 
 **Optional, with the camera:** the last tour step, "Now try it with your hands"
-(or the **Try with your hands** button in the tour controls), asks first and
+(or the **Try with your hands** button in the tour controls), asks first (not again if hands are already on) and
 starts the camera only when you press **Turn on camera**. Close other tabs
 using the camera first. A checklist is then ticked by the real hand pipeline:
 open palm moves the cursor, a quick fist taps "Tap me", hold a fist to move a

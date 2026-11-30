@@ -41,13 +41,18 @@ export const PRACTICE_LOOK = 'Look at the screen: the hands act only while you f
 export const PRACTICE_REVIEW_NOTE = 'Demo review from a prepared reply — approving it adds a board.';
 /** The tour's "Use my hands" card: the same consent, any time in the tour. */
 export const HANDS_TITLE = 'Use your hands';
-export const HANDS_HOW = 'Open your palm to move the cursor. Close your hand and open it again to press a button, like Show all boards or Try it live.';
-export const HANDS_ON_LINE = 'Hands are on. Point with an open palm, then close and open your hand to press.';
+export const HANDS_HOW = 'Hold a right thumbs up for the next step. Open your palm to move the cursor, then close your hand and open it again to press a button.';
+/** The tour bar's line while hands are on: how to press its other buttons. */
+export const HANDS_BAR_HINT = 'Point with an open palm, then close and open your hand to press Show all boards or Try it live.';
 
 export interface PracticeHands {
   isOn(): boolean;
   set(on: boolean): Promise<{ ok: boolean; why?: string }>;
   onEvent(cb: (ev: HandPracticeEvent) => void): () => void;
+  /** Someone registered their face and hands this session. */
+  registered?(): boolean;
+  /** The canvas's own Register scan; true once registered. */
+  register?(): Promise<boolean>;
 }
 
 export interface PracticeOptions {
@@ -256,30 +261,42 @@ async function startCamera(hands: PracticeHands, on: HTMLButtonElement): Promise
   try { return await hands.set(true); } catch (err) { return { ok: false, why: err instanceof Error ? err.message : String(err) }; }
 }
 
+export type HandsChoice = 'on' | 'skip' | 'no-camera';
+
 export interface HandsConsent {
   el: HTMLElement;
-  /** true once the camera is on; false when closed without it. */
-  result: Promise<boolean>;
+  /** The first outcome: the camera is on, the judge chose to watch without
+   *  it, or it would not start (the card then stays with Try again). */
+  result: Promise<HandsChoice>;
   /** Close the card (the camera is left as it is). */
   close(): void;
 }
 
-/** "Use my hands": the practice's consent card, at any point in the tour.
- *  The camera starts only on its button; a camera that would not start says
- *  so and offers Try again. */
-export function askForHands(o: { doc: Document; hands: PracticeHands }): HandsConsent {
+export interface HandsConsentOptions {
+  doc: Document;
+  hands: PracticeHands;
+  /** The skip button's words (default "Not now"). */
+  skipLabel?: string;
+  /** The camera came on (first try, or a later Try again). */
+  onOn?: () => void;
+}
+
+/** "Use your hands": the practice's consent card, at the start of the tour
+ *  or any time in it. The camera starts only on its button; a camera that
+ *  would not start says so and offers Try again. */
+export function askForHands(o: HandsConsentOptions): HandsConsent {
   const el = o.doc.createElement('section');
   el.className = 'mc-practice mc-hands-consent';
   el.setAttribute('aria-label', HANDS_TITLE);
   o.doc.body.append(el);
-  let settle: (on: boolean) => void = () => undefined;
-  const result = new Promise<boolean>((r) => { settle = (on) => { settle = () => undefined; r(on); }; });
+  let settle: (c: HandsChoice) => void = () => undefined;
+  const result = new Promise<HandsChoice>((r) => { settle = (c) => { settle = () => undefined; r(c); }; });
   let closed = false;
-  const close = (): void => { if (closed) return; closed = true; el.remove(); settle(false); };
+  const close = (): void => { if (closed) return; closed = true; el.remove(); settle('skip'); };
   async function start(on: HTMLButtonElement): Promise<void> {
     const r = await startCamera(o.hands, on);
     if (closed) { if (r.ok) await o.hands.set(false).catch(() => undefined); return; }
-    if (r.ok) { closed = true; el.remove(); settle(true); return; }
+    if (r.ok) { closed = true; el.remove(); settle('on'); o.onOn?.(); return; }
     el.innerHTML = `<h2 class="mc-practice-title"></h2><p class="mc-practice-text mc-practice-off"></p><p class="mc-practice-why"></p><div class="mc-practice-actions"></div>`;
     el.querySelector('.mc-practice-title')!.textContent = HANDS_TITLE;
     el.querySelector('.mc-practice-off')!.textContent = PRACTICE_NO_CAMERA;
@@ -290,7 +307,8 @@ export function askForHands(o: { doc: Document; hands: PracticeHands }): HandsCo
     again.addEventListener('click', () => { void start(again); });
     shut.addEventListener('click', close);
     el.querySelector('.mc-practice-actions')!.append(again, shut);
+    settle('no-camera');
   }
-  renderConsent(el, HANDS_TITLE, (on) => { void start(on); }, close, HANDS_HOW, 'Not now');
+  renderConsent(el, HANDS_TITLE, (on) => { void start(on); }, close, HANDS_HOW, o.skipLabel ?? 'Not now');
   return { el, result, close };
 }

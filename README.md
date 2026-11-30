@@ -42,23 +42,25 @@ Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 1
 ## Judges: start here
 
 1. **No setup:** open **https://mendcraft.web.app/judges** in desktop Chrome.
-   It plays a tour on the real canvas by itself. The AI answers are prepared
+   It plays a tour on the real canvas. The AI answers are prepared
    replies and the lamp, speaker, stand and phones are simulated. A badge says
    "Demo · prepared AI answers · simulated devices" the whole time. At the
    approve, lamp and gimbal steps a "Real room" card plays a short clip of our
-   own footage from 28 and 29 Nov. No microphone, no keys, and no camera unless
-   you choose the optional last step, "Now try it with your hands" (also a
-   **Try with your hands** button in the tour controls). The camera starts only
-   when you press **Turn on camera**, then a five item checklist is ticked by
-   the real hand pipeline: palm moves the cursor, fist tap on "Tap me", hold a
-   fist to move a board, two fists to zoom, right thumbs up approves a prepared
-   review. Close other tabs using the camera first; if it is busy or blocked
-   the tour says so and offers **Try again**. Press **Try it live** at any
-   point to open the real canvas. Short on time? **Show all boards** runs the
-   rest of the tour at once and zooms out to every board it built. **Use my
-   hands** (same consent card, camera only on its button) lets you press the
-   tour's own buttons with an open palm and a fist tap; on the last card a
-   held right thumbs up opens Try it live.
+   own footage from 28 and 29 Nov. No microphone and no keys. It opens on a
+   **Use your hands** card: press **Turn on camera** (the camera starts only on
+   that button), register your face and hands with the canvas's own Register
+   scan, and the tour starts. With hands on, each step waits for you: a popup
+   says "Thumbs up for the next step" (hold a right thumbs up, or press Next
+   step; while a review is open the thumbs up approves it). Point with an open
+   palm and close and open your hand to press any tour button. Press **Watch
+   without camera** (or do nothing for 20 seconds, or have no camera) and it
+   plays by itself with buttons. **Show all boards** runs the rest at once and
+   zooms out to every board. The camera turns off when the tour ends, restarts
+   or you leave. The optional last step, "Now try it with your hands", is a
+   five item checklist ticked by the real hand pipeline (palm cursor, fist tap,
+   fist to move a board, two fists to zoom, right thumbs up approves). If the
+   camera is busy or blocked the tour says so and offers **Try again**. Press
+   **Try it live** at any point to open the real canvas.
 2. **Live app:** open **https://mendcraft.web.app** in desktop Chrome with
    Gemini Nano turned on (`chrome://flags`, "Gemma 4 for Built-in AI", then
    relaunch). Without Nano it still works on Gemini and says so on screen.

@@ -53,10 +53,10 @@ describe('resolveGesture', () => {
     expect(a).toEqual({ kind: 'click', el: { id: 'approve' }, label: 'Approve' });
   });
 
-  it('on the judges tour end card, R thumbs up opens Try it live; a review still wins', () => {
-    const live = '.mc-tour-end .mc-tour-live';
-    expect(resolveGesture(bind('R:thumbsUp'), env({ visible: { [live]: 'live' }, highlighted: 'restart' }))).toEqual({ kind: 'click', el: { id: 'live' }, label: 'Try it live' });
-    expect(resolveGesture(bind('R:thumbsUp'), env({ visible: { [live]: 'live', '.mc-review-approve': 'approve' } }))).toEqual({ kind: 'click', el: { id: 'approve' }, label: 'Approve' });
+  it('in the judges tour with hands on, R thumbs up is Next step; an open review still takes it as Approve', () => {
+    const next = '.mc-tour.is-hands:not(.is-practice):not(.is-ended) .mc-tour-next';
+    expect(resolveGesture(bind('R:thumbsUp'), env({ visible: { [next]: 'next' }, highlighted: 'restart' }))).toEqual({ kind: 'click', el: { id: 'next' }, label: 'Next step' });
+    expect(resolveGesture(bind('R:thumbsUp'), env({ visible: { [next]: 'next', '.mc-review-approve': 'approve' } }))).toEqual({ kind: 'click', el: { id: 'approve' }, label: 'Approve' });
   });
 
   it('R thumbs up presses the palm-highlighted button when nothing is under review', () => {
