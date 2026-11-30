@@ -69,6 +69,16 @@ export function fitRects(rects: readonly Rect[], vp: Viewport, pad = 48): Camera
   return { x: x0 + bw / 2 - vp.w / (2 * z), y: y0 + bh / 2 - vp.h / (2 * z), z };
 }
 
+/** fitRects inside the space the chrome leaves (top bar, side lanes, bottom
+ *  bar): every rect fits there with `pad` of margin. */
+export function fitRectsIn(rects: readonly Rect[], vp: Viewport, ins: { top?: number; right?: number; bottom?: number; left?: number }, pad = 48): Camera {
+  const top = ins.top ?? 0, right = ins.right ?? 0, bottom = ins.bottom ?? 0, left = ins.left ?? 0;
+  const inner = { w: Math.max(1, vp.w - left - right), h: Math.max(1, vp.h - top - bottom) };
+  const c = fitRects(rects, inner, pad);
+  if (!rects.length) return fitRects(rects, vp, pad);
+  return { x: c.x - left / c.z, y: c.y - top / c.z, z: c.z };
+}
+
 /** Lowest zoom a room dashboard is shown at so every tile is on screen at
  *  once: a 56 px control is still 45 px, above the 44 px touch floor. */
 export const ROOM_MIN_Z = 0.8;

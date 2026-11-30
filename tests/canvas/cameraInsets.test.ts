@@ -57,3 +57,26 @@ describe('focusOnInsets bottom inset', () => {
     expect(focusOnInsets(rect, vp, { top: 100 }, 16).y).not.toBe(-116); // 650 fits without the inset
   });
 });
+
+describe('fitRectsIn: every board inside the space the chrome leaves', () => {
+  it('the bottom of the lowest board sits above the bottom chrome, the top below the top bar, the right clear of the side lane', async () => {
+    const { fitRectsIn, worldToScreen } = await import('../../src/canvas/camera');
+    // The judges tour's end at 1470x801: a tall dashboard (1193) beside a plan (680).
+    const rects = [{ x: 0, y: 0, w: 1000, h: 1193 }, { x: 1160, y: 0, w: 1000, h: 680 }];
+    const vp = { w: 1470, h: 801 };
+    const ins = { top: 60, right: 380, bottom: 100, left: 0 };
+    const c = fitRectsIn(rects, vp, ins, 24);
+    const tl = worldToScreen(c, { x: 0, y: 0 });
+    const br = worldToScreen(c, { x: 2160, y: 1193 });
+    expect(tl.y).toBeGreaterThanOrEqual(60 + 24 - 0.5);
+    expect(br.y).toBeLessThanOrEqual(801 - 100 - 24 + 0.5);
+    expect(tl.x).toBeGreaterThanOrEqual(24 - 0.5);
+    expect(br.x).toBeLessThanOrEqual(1470 - 380 - 24 + 0.5);
+    expect(c.z).toBeLessThanOrEqual(1);
+  });
+  it('no insets: the same camera as fitRects', async () => {
+    const { fitRectsIn, fitRects } = await import('../../src/canvas/camera');
+    const rects = [{ x: 10, y: 20, w: 900, h: 700 }];
+    expect(fitRectsIn(rects, { w: 1200, h: 800 }, {}, 48)).toEqual(fitRects(rects, { w: 1200, h: 800 }, 48));
+  });
+});
