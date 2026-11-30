@@ -19,7 +19,7 @@ resolve are honest misses, not hidden.
 | language | cases | before | after |
 | --- | --- | --- | --- |
 | English | 45 | **91%** (41/45) | **93%** (42/45) |
-| Kannada | 40 | 0% (0/45) | 0% (0/40) |
+| Kannada | 40 | 0% (0/40) | 0% (0/40) |
 | Kannada route-off | 40 | 100% | 100% |
 
 **Kannada is 0% by design.** The rules parser is English-only, so every Kannada
@@ -50,8 +50,9 @@ back rather than guess, and the confirm step catches any over-eager fill-in.
 The on-device (Gemini Nano) and cloud paths are not scriptable headless, so they
 are measured by hand in Chrome:
 
-1. Open the app in Chrome with Gemini Nano enabled (`chrome://flags` → Prompt API
-   for Gemini Nano), plan mode, no `?sim=1`.
+1. Open the app in Chrome with Gemini Nano turned on (`chrome://flags`, the
+   built-in AI flag, named "Gemma 4 for Built-in AI" in current Chrome), plan
+   mode, no `?sim=1`.
 2. In DevTools console, load an eval set:
    `const set = await (await fetch('/tests/eval/commands.en.json')).json()`
    (or paste the array).

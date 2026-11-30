@@ -73,3 +73,6 @@ ios/capacitor-cordova-ios-plugins/
 # Generated command-accuracy eval output (committed record is docs/ACCURACY.md).
 # Anchored to the repo root so the committed datasets in tests/eval/ are kept.
 /eval/
+
+# Stray copies of the ios-src/*.swift plugins (the tracked sources live in ios-src/)
+ios-src/plugins/*.swift

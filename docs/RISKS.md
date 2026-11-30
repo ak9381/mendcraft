@@ -17,8 +17,9 @@ which model ran.
 
 - **Risk:** camera frames, hand landmarks, face mesh or raw voice audio reaching
   a cloud model; a new outbound path added without anyone noticing.
-- **Mitigation:** only abstract text + design ops leave the device. Single
-  documented image path (point-and-say). `redact()` backstop scrubs media /
+- **Mitigation:** only abstract text + design ops leave the device. Two
+  documented image paths, both one still frame at a time (point-and-say, and
+  naming a device from one still when Nano can't), see `docs/PRIVACY.md`. `redact()` backstop scrubs media /
   landmark vectors. `src/core/outbound.ts` + `tests/privacyDrift.test.ts` fail the
   build on any undeclared `fetch`/Firestore write/cloud model/image-to-cloud site.
 - **Residual:** the phone↔laptop relay can carry stills **between paired

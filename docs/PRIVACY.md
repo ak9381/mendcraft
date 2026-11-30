@@ -74,7 +74,10 @@ Nano is unavailable or fails do they go to the cloud twin (`deviceSeeCloud`,
 `effectCheckCloud`). It is user-initiated (she says "add device", presses +,
 or uses her bound gesture), at most three stills per run, never stored, and
 every cloud call is a ledger row (`add device · identify` / `· verify`).
-Voice-only mode ("add the lamp") sends no image at all. The connector writer
+Voice-only mode ("add the lamp") sends no image at all. On the canvas,
+"connect what I'm pointing at" uses this same path (`identifyDevice()` in
+`src/ai/hybrid.ts`, the `deviceSee` model), and the iPhone app's point photo
+goes through it too. The connector writer
 (`ONLY_IN_CLOUD`) receives only the device kind and brand as text.
 
 ### Speak any language — text only, never audio
@@ -156,8 +159,7 @@ asks for landing-page inspirations or mockups), a cloud **text** Gemini model
 returns 3–4 SVG sketches or layout frames, shown as numbered cards labeled
 **Gemini · cloud**. That call is a ledger row with job `ref-generate`. Only
 the request text is sent — never sensors, photos, or an image-generating
-model. Image generation on Firebase AI Logic needs the paid Blaze plan;
-billing is not enabled.
+model. Mendcraft does not call an image generation model.
 
 A fuzzy or non-English web-search request may be turned into a short English
 search query by Gemini Nano on the device, or by Gemini in the cloud when

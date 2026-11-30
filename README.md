@@ -4,13 +4,20 @@
 [![CI](https://github.com/ak9381/mendcraft/actions/workflows/ci.yml/badge.svg)](https://github.com/ak9381/mendcraft/actions/workflows/ci.yml)
 [![Judges tour](https://img.shields.io/badge/judges-start%20here-34a853)](https://mendcraft.web.app/judges)
 [![Firebase AI Logic](https://img.shields.io/badge/Firebase-AI%20Logic-ffca28)](#where-to-see-firebase-ai-logic-in-the-code)
+[![Demo video](https://img.shields.io/badge/demo%20video-YouTube-ff0000)](https://youtu.be/MrvMCqVQ_kA)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 *A smart canvas that builds around you. Speak or point, and get any app, any
 device, any language. Powered by Firebase AI Logic, with Gemini Nano on device
 and Gemini in the cloud.*
 
-**Judges: start at https://mendcraft.web.app/judges** (no setup, no camera).
+[![Watch the 3 minute demo](docs/screens/demo-video-thumbnail.jpg)](https://youtu.be/MrvMCqVQ_kA)
+
+Watch the 3 minute demo: https://youtu.be/MrvMCqVQ_kA
+
+**Judges: start at https://mendcraft.web.app/judges** (no install or sign in;
+it asks to turn on your camera for a short hand warm up, or choose **Watch
+without camera**).
 
 About 1 in 6 people, 1.3 billion by the WHO's count, live with a disability,
 and for many of them keyboards, mice and touch screens are slow or painful.
@@ -32,8 +39,6 @@ not distributed ([Platforms](#platforms)).
 
 <sub>A real frame from the demo video: the dashboard Nano drafted and Gemini improved,
 right after I approved it (29 Nov, laptop screen recording).</sub>
-
-**Demo video:** https://youtu.be/MrvMCqVQ_kA
 
 Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 12 Nov 2026).
 
@@ -284,8 +289,9 @@ middle of a turn, the canvas hands the redacted prompt to Gemini and says so.
   improves it, you approve. Tiles control the real lamp, speaker and stand.
   "show my devices" lists only what each device really reports.
 - **Floor plan.** "draw the floor plan": Gemini writes the plan as a document
-  and code draws it as checked geometry. "add a study next to bedroom 2" is
-  done by Nano on the laptop. "check accessibility" checks every door against
+  and code draws it as checked geometry. "add a study next to bedroom 2" goes
+  to Nano on the laptop first; if Nano can't make the edit, Gemini does and
+  the receipt says so (as in the screenshot above). "check accessibility" checks every door against
   the 815 mm clear width minimum (a door width check, nothing more) ([src/core/a11y.ts](src/core/a11y.ts),
   [src/plan/accessibility.ts](src/plan/accessibility.ts)). "show 3D" and
   "export DXF" run locally ([src/plan/extrude3d.ts](src/plan/extrude3d.ts),
@@ -509,7 +515,7 @@ Every number below was read off the app's own receipts and AI monitor during the
 | Floor plan door check | 4 doors flagged under the 815 mm minimum |
 | Kannada language pack (English labels only were sent) | 2.5 KB sent |
 | Gemini-written connector code on the real lamp | 993 B, passed every check, ran in the sandbox, lamp switched off |
-| Automated tests | 5,405 passing, plus a real-Chrome end-to-end run (CI on every push) |
+| Automated tests | 5,405 unit tests passing (CI runs them and a type check on every push to main), plus a real-Chrome end-to-end run with `npm run e2e`, run locally |
 
 ## Roadmap
 

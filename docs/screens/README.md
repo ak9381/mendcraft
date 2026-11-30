@@ -1,6 +1,7 @@
 # Screenshots
 
-Every image here is a real frame from our own footage of 28 and 29 Nov 2026. None is a render or a mock-up.
+Every image here except the video thumbnail is a real frame from our own footage of 28 and 29 Nov 2026. None is a render or a mock-up.
+`demo-video-thumbnail.jpg` is the demo video's YouTube thumbnail: a designed title card built from two of our own frames (the Register scan and the 3D floor plan).
 Frames are cropped to the product. Where a frame showed a face, a brand name or a logo, that area is blurred.
 The room shots (10, 11, 14) are gently brightened because the room was dim.
 

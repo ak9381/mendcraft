@@ -102,8 +102,9 @@ Automated checks:
 - `npx vite` then `node scripts/e2e-actual.mjs --only connector` (review, approval, a press running the code in the real Worker)
 - `node scripts/e2e-actual.mjs --only codesandbox` (in real Chrome: every network, timer and code-generation path in the worker throws, a runaway loop is killed at about 200 ms, and the next call runs in a fresh worker)
 
-## Not yet done
+## Status
 
 - **Tried on the real WiZ lamp (29 Nov 2026).** On the live site, real Gemini wrote the connector code (993 B), it passed every check, it was approved, and "turn off the lamp" ran it in the Worker sandbox ("Connector code ran in the sandbox · 1 request checked"); the real lamp switched off.
-- The replayed reply (`tests/fixtures/written/gemini.connector.json`) is hand-written. Re-record it from a live Gemini run.
+- The replayed reply used by the tour and the tests (`tests/fixtures/written/gemini.connector.json`, 650 B of code) is hand-written, not recorded. Re-recording it from a live Gemini run is still to do.
 - Code must come with a data connector, which is its fallback. A code-only connector is refused.
+- Only the WiZ lamp has been tried so far.
