@@ -2,7 +2,8 @@
 // pointer/hand context (element under the cursor, current selection, nearby
 // elements with ids, cursor position in plan/ui coordinates) into ONE typed op
 // with a confidence score. Built for Gemini Nano via the Prompt API's
-// responseConstraint (PREFER_ON_DEVICE — wired in hybrid.fuseIntent()).
+// responseConstraint (ONLY_ON_DEVICE — wired in hybrid.fuseIntent(); the raw
+// utterance never reaches a silent cloud fallback).
 //
 // This module is PURE: it builds the prompt/context payload and parses/
 // validates the untrusted model result. No network, no Firebase, no DOM — so

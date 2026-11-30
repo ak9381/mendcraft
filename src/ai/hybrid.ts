@@ -200,9 +200,11 @@ interface Models {
   intent: TextGenModel | null;
   template: TextGenModel | null;
   verify: TextGenModel | null;
-  /** Deictic intent-fusion model: op schema + confidence (PREFER_ON_DEVICE). */
+  /** Deictic intent-fusion model: op schema + confidence (ONLY_ON_DEVICE;
+   *  fusionCloud is the explicit retry with a redacted prompt). */
   fusion?: TextGenModel | null;
-  /** Point-and-say resolver: camera crop + pointer (PREFER_ON_DEVICE, image input). */
+  /** Point-and-say resolver: camera crop + pointer (ONLY_ON_DEVICE, image
+   *  input; deixisCloud is the explicit retry with redacted parts). */
   deixis?: MultimodalGenModel | null;
   deixisCloud?: MultimodalGenModel | null;
   /** Cloud-only twins used if the on-device call itself throws. */
@@ -217,7 +219,7 @@ interface Models {
   /** Accessibility explainer (ONLY_IN_CLOUD, a11y-explain schema). */
   a11yExplain?: TextGenModel | null;
   a11yExplainHedge?: TextGenModel | null;
-  /** On-device hand-profile picker (PREFER_ON_DEVICE, numbers-only; never cloud). */
+  /** On-device hand-profile picker (ONLY_ON_DEVICE, numbers-only; never cloud). */
   handAdapt?: TextGenModel | null;
   /** Ramble condenser (ONLY_ON_DEVICE; the raw ramble never rides to the cloud). */
   condense?: TextGenModel | null;
@@ -235,7 +237,7 @@ interface Models {
   connectorWriter?: TextGenModel | null;
   /** Reference drawings / layout frames as SVG JSON (ONLY_IN_CLOUD, text model). */
   refGenerate?: TextGenModel | null;
-  /** CAD copilot: Nano picks ONE typed CAD tool (PREFER_ON_DEVICE) + cloud twin. */
+  /** CAD copilot: Nano picks ONE typed CAD tool (ONLY_ON_DEVICE) + cloud twin. */
   cadTool?: TextGenModel | null;
   cadToolCloud?: TextGenModel | null;
   /** CAD copilot: hard questions, client email drafts, 3D materials (ONLY_IN_CLOUD). */
@@ -1491,7 +1493,7 @@ async function initFirebase(): Promise<Models | null> {
       tts = null;
     }
 
-    // Add-a-device (Control Anything-style, with proof): the two camera jobs
+    // Add-a-device (with proof of the effect): the two camera jobs
     // prefer Nano with image input; the connector writer is cloud-only and
     // runs once per brand+kind (the result is cached and reused offline).
     const identifySchema = toFirebaseSchema(IDENTIFY_CONSTRAINT, Schema);
@@ -2553,7 +2555,7 @@ export async function condenseUtterance(
 }
 
 // ---------------------------------------------------------------------------
-// ADD A DEVICE (Control Anything-style, plus reuse, a sandbox and proof).
+// ADD A DEVICE (a connector written once, reused, checked, and proved by camera).
 
 export interface FrameImage { mimeType: string; dataBase64: string }
 

@@ -14,7 +14,7 @@
 //   5 confirm  she pinches to confirm before anything is sent to the device
 //   6 test     prepare → BEFORE frame → test action → AFTER frame
 //   7 verify   Gemini Nano compares the two frames → green tick when it can SEE
-//              the effect (Control Anything stopped at transport acks)
+//              the effect (a transport ack alone is not proof)
 //
 // Unit-tested with fakes; the DOM panel (ui/addDevicePanel.ts) and main.ts
 // supply the real camera, models, transports and confirm.

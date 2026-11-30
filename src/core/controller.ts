@@ -5,11 +5,9 @@
 // the result to the controller, asks the renderer to redraw, and lists items
 // for the accessible panel.
 //
-// ─── 'ui' mode plugs in here too ──────────────────────────────────────────
-// A future UI-design mode implements the SAME two interfaces: a UiController
-// over a UiDoc (frames/stacks/text/buttons) returning StepResults, and a
-// ViewportHandle rendering the frame tree with pick/drag, plus an HTML/CSS
-// exporter behind export(). No shell change — just one more registerMode(...).
+// Plan is the only registered mode today (core/modes.ts); the contract stays
+// generic, so another mode would plug in with one more registerMode(...) and
+// no shell change.
 
 import type { Source } from '../ai/hybrid';
 import type { DeixisTargetInfo } from '../ai/deixis';

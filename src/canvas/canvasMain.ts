@@ -1,4 +1,4 @@
-// Entry for /canvas.html (sim-main smart canvas).
+// Entry for /canvas.html (the smart canvas).
 import '../style.css';
 import './canvas.css';
 import { mountCanvas } from './canvasApp';

@@ -1,6 +1,7 @@
-// Pure-data scene model + Engine that applies validated ops immutably,
-// with undo/redo, revision counter, and an op log (future Firestore sync).
-// Z is up; the floor (print bed) is z = 0. All lengths are mm.
+// LEGACY (the earlier 3D part designer, removed from the modes on 2026-11-17;
+// see core/modes.ts). Pure-data scene model + Engine that applies validated
+// ops immutably, with undo/redo, revision counter, and an op log.
+// Z is up; the floor is z = 0. All lengths are mm.
 
 import type {
   Axis,

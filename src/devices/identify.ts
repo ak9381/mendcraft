@@ -5,7 +5,7 @@
 //   identify  : ONE camera frame → what device is this? (PREFER_ON_DEVICE)
 //   write     : identity → declarative connector JSON  (ONLY_IN_CLOUD, once)
 //   check     : BEFORE + AFTER frames + success cue → done / not_done / unsure
-//               (PREFER_ON_DEVICE) — the proof Control Anything lacked.
+//               (PREFER_ON_DEVICE) — proof of the physical effect.
 
 import { ALLOWED_HTTP_PORTS, ALLOWED_UDP_PORTS, DISCOVERY_METHODS } from './connector';
 

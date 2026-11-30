@@ -1,4 +1,4 @@
-// sim-main: which loads open the smart canvas. Native shells (iOS and
+// Which loads open the smart canvas. Native shells (iOS and
 // Android) always do; on the web, /canvas, ?canvas=1 or canvas.html.
 export function wantsCanvas(pathname: string, search: string, nativeShell: boolean): boolean {
   if (/\/canvas\.html$/.test(pathname)) return false; // already there

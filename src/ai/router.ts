@@ -2,7 +2,7 @@
 //
 //   1. exact rules first (deterministic parser, zero AI) — unless the utterance
 //      points at the canvas ("here", "that one"), which only fusion can resolve;
-//   2. otherwise on-device intent fusion (Nano, PREFER_ON_DEVICE);
+//   2. otherwise on-device intent fusion (Nano, ONLY_ON_DEVICE);
 //   3. escalate to the cloud when confidence is low, the job is big (whole-design
 //      generation), or no on-device model can run.
 //

@@ -1,7 +1,8 @@
 // POINT AND SAY "THIS": resolve a deictic adjustment ("make this brighter")
 // from a still camera frame plus the pointer position, via on-device Nano
-// (Firebase AI Logic PREFER_ON_DEVICE, image input + structured output — wired
-// in hybrid.resolveDeixis()). The model sees a tight JPEG crop around the
+// (Firebase AI Logic ONLY_ON_DEVICE, image input + structured output — wired
+// in hybrid.resolveDeixis(); the cloud twin is only an explicit retry with
+// redacted parts). The model sees a tight JPEG crop around the
 // pointer (small payload) and a capped candidate list of canvas elements; it
 // answers WHICH thing is meant and WHAT change is asked, never an op directly —
 // deixisToOp() builds the op from the mode's real element data, and the engine

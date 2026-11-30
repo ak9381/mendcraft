@@ -1,12 +1,14 @@
 // DECLARATIVE CONNECTORS + FIXED INTERPRETER (pure, DOM-free, no eval).
 //
-// Control Anything (Meta 2026 Indie winner, arXiv 2611.08321) has a cloud agent
-// write a fresh Node program per device and run it unsandboxed, every time. Its
-// own Limitations list (a) no reuse, (b) no sandbox, (c) no proof of the
-// physical effect. Mendcraft's answer for (a) and (b):
+// Letting a cloud model write a fresh program per device and run it
+// unsandboxed every time has three gaps: (a) no reuse, (b) no sandbox,
+// (c) no proof of the physical effect. Mendcraft's answer for (a) and (b):
 //
 //   - Cloud Gemini writes a connector ONCE, as DATA: named actions, each mapped
-//     to one UDP datagram or one HTTP call with typed, ranged params.
+//     to one UDP datagram or one HTTP call with typed, ranged params. Next to
+//     it Gemini may write a small code handler (connectorCode.ts) that runs
+//     only in a sealed sandbox; every request it returns passes this file's
+//     checks too.
 //   - This file is the only thing that turns a connector into a request. It
 //     validates the whole connector against an allowlist (transports, ports,
 //     methods, path shape, template depth), clamps every param, and fills

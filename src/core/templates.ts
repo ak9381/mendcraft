@@ -1,3 +1,5 @@
+// LEGACY (the earlier 3D part designer; see core/scene.ts). Only its
+// TemplateName type is still read (core/ruleParser.ts).
 // Parametric templates: each returns an ops array that the engine applies in order.
 // Target refs use 'last' so templates are position-independent in the op log.
 

@@ -1,6 +1,6 @@
 // Plan-mode controller: wraps PlanEngine behind the generic ModeController.
 // Pure-ish (no three.js) but kept behind createController()'s dynamic import so
-// the registry stays light and symmetric with the part controller.
+// the registry stays light.
 
 import { PlanEngine } from './engine';
 import { validatePlanOp, type PlanOp } from './ops';

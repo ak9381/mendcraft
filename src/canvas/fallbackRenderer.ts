@@ -692,7 +692,7 @@ export function renderNodeToDom(
   }
 
   // ---- device tiles: discrete, one-press controls (no slider) ----
-  // Same structure and level-control contract as the Lit tiles (deviceTiles.ts):
+  // Same structure and level-control contract as the Lit tile (deviceTile.ts):
   // one [data-level] element per level, holding [data-level-dec] /
   // [data-level-inc] step buttons and a [data-level-readout].
   function mk(tag: string, className: string, text?: string): HTMLElement {

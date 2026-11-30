@@ -2,7 +2,7 @@
 // the Register button. Pure, clock-injected state machine (testable without a
 // camera): each step fills a progress ring while STABLE frames of the right
 // thing are seen for holdMs, averages a signature over that hold window, and
-// advances. Replaces the old pinch-to-register prompt (registration.ts).
+// advances. Replaces the old pinch-to-register prompt.
 //
 // Captures: face = scale-normalised inter-landmark ratios (FaceSignature,
 // faceLogic.ts), hands = normalised bone-length proportions + handedness

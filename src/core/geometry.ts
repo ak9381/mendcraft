@@ -1,3 +1,4 @@
+// LEGACY (the earlier 3D part designer; see core/scene.ts).
 // SceneState -> three.js meshes. Z is up (matches scene.ts); lengths are mm.
 // CSG (hole/subtract/union) via three-bvh-csg; fillet-lite approximates a
 // rounded box for box parts only (other shapes ignore filletRadius).

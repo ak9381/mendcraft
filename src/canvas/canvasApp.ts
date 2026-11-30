@@ -1,4 +1,4 @@
-// Smart canvas shell (sim-main): an infinite canvas of boards. Overview is for
+// Smart canvas shell: an infinite canvas of boards. Overview is for
 // viewing and flying; Focus fits one board at exactly 1:1 for editing.
 // Board contents are A2UI surfaces built from surface plans, gated, and
 // (for anything a model proposes) held in a Proposal until kept.
@@ -1336,7 +1336,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     // edge glow + cross-device transfer. `dragFrame` tells the controller which
     // board the tile belongs to.
     onItemDrag: (ev) => { dragFrame = ev.frameId; edgeTransfer.handleItemDrag(ev); },
-    // Self-check overlap (Akash, 23 Nov): a move/resize that landed on other
+    // Self-check overlap: a move/resize that landed on other
     // tiles was nudged clear — say so, and make the whole move one undo step.
     onItemNudged: (frameId, key, before, after) => {
       const plan = surfaces[frameId];
@@ -5254,7 +5254,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         // viewport/world background — never from a panel, dock or bar.
         isCanvasBackground: (el) => !el || el === viewport || el === world,
         // Hover-to-click is an opt-in fallback (Tools → "Hover to click");
-        // the fist tap is the click.
+        // the held right thumbs up is the main press, the fist tap the backup.
         dwellClick: () => dwellClickOn,
         cameraAspect: () => handCameraAspect,
         // Phone shell: front camera, portrait reach box, a wider magnet for
@@ -7453,7 +7453,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     };
   }
 
-  // ---- morph: pinch-hold (or mouse/touch long-press) a tile, speak a change,
+  // ---- morph: long-press a tile (mouse/touch; the phone's mic button), speak a change,
   // Gemini patches that ONE tile in place. All orchestration is morphFlow.ts;
   // this block only provides the host seams: tile stamping + hit-testing,
   // the engine, the terminals/swarm receipt, apply/undo, and the adapters.

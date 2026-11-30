@@ -29,7 +29,7 @@ const isNativeShell = Boolean(cap?.isNativePlatform?.());
 // first branch below); the old lamp & music remote at /phone needs the remote flag.
 const isIosShell = isNativeShell && cap?.getPlatform?.() === 'ios';
 
-// sim-main: native shells and /canvas open the smart canvas page.
+// Native shells and /canvas open the smart canvas page.
 const { wantsCanvas, canvasUrl } = await import('./canvas/route');
 if (wantsCanvas(window.location.pathname, window.location.search, isNativeShell)) {
   window.location.replace(canvasUrl(window.location.search));
