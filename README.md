@@ -66,11 +66,18 @@ Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 1
    board is in view. The camera turns off when the tour ends, restarts or you
    leave. Without hands, the tour ends on the optional "Now try it with your
    hands" checklist.
+   With the camera on, your own camera view (face box, green hand lines)
+   sits in the tour panel, labelled "Your camera · tracked in this browser".
+   Use your hands on the canvas at any time (palm cursor, fist tap, fist to
+   move a board, two fists to zoom) and the tour pauses ("Paused while you
+   use your hands"); after about 5 s with no hand use and no board held it
+   plays on from where it was. Boards you moved stay where you put them. The
+   tour ends in English on the floor plan in 3D.
    **Open AI monitor** (in the tour bar, and offered at the first build step)
    opens the AI monitor in a new tab: Nano on this device and Gemini in the
    cloud side by side, live as the tour runs, with what each request would
    send. It is labelled "Prepared replies · demo", because no model runs here.
-   At the dashboard, floor plan, study and Kannada steps the card plays the
+   At the dashboard, floor plan and study steps the card plays the
    **real** AI monitor instead: a screen recording from our shoot, labelled
    "Real run · our AI monitor, 29 Nov", real models and real sends. **Replay
    the real run** (top of the AI monitor, or the link under that card) plays

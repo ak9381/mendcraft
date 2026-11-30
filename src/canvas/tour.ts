@@ -10,6 +10,11 @@ import type { TurnKind } from './replayEngine';
 import { LIVE_CANVAS_URL } from './bootFlags';
 import { createRealRoomCard, type RealRoomCard, type RealRoomClipId } from './tourRealRoom';
 import { createGuide, type Guide } from './tourGuide';
+import type { HandPracticeEvent } from './canvasApp';
+import {
+  handCursorPoint, HANDS_IDLE_MS, HANDS_PAUSED_LINE, HANDS_RESUME_SHOW_MS, HANDS_RESUMING_LINE, inside, isHandInteraction,
+  PALM_MOVE_PX, SELF_VIEW_LABEL, type Pt,
+} from './tourLiveHands';
 import { askForHands, createPractice, HANDS_BAR_HINT, PRACTICE_FINISH, PRACTICE_TITLE, type HandsConsent, type Practice, type PracticeHands, type PracticeResult } from './tourPractice';
 
 /** The simulated devices of the tour: the journey's SIM fixtures
@@ -179,19 +184,6 @@ export const TOUR_STEPS: readonly TourStep[] = [
     await c.type('Make it 3D');
     await c.hold(3500);
   } },
-  { caption: '“Add Kannada.” Gemini writes a language pack. It is checked, then you approve it.', realRoom: 'monitor-kannada', models: true, async run(c) {
-    await c.type('Add Kannada');
-    await c.review();
-    await c.hold(3000);
-    await c.approve();
-    await c.until(() => document.documentElement.lang === 'kn', 5000);
-    await c.hold(3500);
-  } },
-  { caption: 'And back to English.', async run(c) {
-    await c.type('switch to English');
-    await c.until(() => document.documentElement.lang !== 'kn', 5000);
-    await c.hold(2500);
-  } },
 ];
 
 export const TOUR_END_LINE = 'That’s Mendcraft. Try it live.';
@@ -271,6 +263,10 @@ export interface TourPlayerOptions {
   userActive?: () => boolean;
   /** Show the canvas's AI activity drawer (model steps, not Show all boards). */
   showAiActivity?: () => void;
+  /** Clock for the hands pause (tests pass a fake one). */
+  now?: () => number;
+  /** Where the palm cursor is on screen (default: the canvas's hand cursor). */
+  handCursor?: () => Pt | null;
 }
 
 export interface TourPlayer {
@@ -327,6 +323,8 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   el.dataset.handAlways = '';
   el.innerHTML = `
     <div class="mc-tour-badge" title="This tour replays prepared model answers and simulated devices. Nothing is sent to a model and no real device moves."></div>
+    <p class="mc-tour-handchip" role="status" aria-live="polite" hidden></p>
+    <figure class="mc-tour-cam" hidden><figcaption class="mc-tour-cam-label"></figcaption><div class="mc-tour-cam-view"></div></figure>
     <p class="mc-tour-caption" aria-live="polite"></p>
     <p class="mc-tour-note" role="status" aria-live="polite" hidden></p>
     <p class="mc-tour-hint" hidden><span class="mc-tour-hint-glyph" aria-hidden="true">✋ ✊</span> <span class="mc-tour-hint-text"></span></p>
@@ -347,6 +345,10 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   const useHandsBtn = el.querySelector<HTMLButtonElement>('.mc-tour-use-hands');
   const hint = el.querySelector<HTMLElement>('.mc-tour-hint')!;
   hint.querySelector('.mc-tour-hint-text')!.textContent = HANDS_BAR_HINT;
+  const handChip = el.querySelector<HTMLElement>('.mc-tour-handchip')!;
+  const cam = el.querySelector<HTMLElement>('.mc-tour-cam')!;
+  const camView = el.querySelector<HTMLElement>('.mc-tour-cam-view')!;
+  el.querySelector('.mc-tour-cam-label')!.textContent = SELF_VIEW_LABEL;
   doc.body.append(el);
   // The Next popup: hard to miss, over the canvas, never over the tour bar.
   const pop = doc.createElement('div');
@@ -430,8 +432,77 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
     el.classList.toggle('is-showing-all', showingAll && !done);
     el.classList.toggle('is-hands', handsOn);
     hint.hidden = !handsOn || done || !!practice;
+    handChip.hidden = !handPaused;
+    syncCam();
     realRoom.setPaused(paused);
   }
+  // ---- the judge's own camera view, docked in the tour panel ----
+  /** Where the canvas keeps its camera preview (it goes back there). */
+  let camHome: { el: HTMLElement; parent: Node } | null = null;
+  function syncCam(): void {
+    const want = !!o.hands && o.hands.isOn() && !done && !gone;
+    const all = [...doc.querySelectorAll<HTMLElement>('.mc-face-preview')];
+    const preview = all[all.length - 1] ?? null;
+    if (want && preview && preview.parentNode !== camView) {
+      if (camHome && camHome.el !== preview && camHome.el.parentNode === camView) camHome.parent.appendChild(camHome.el);
+      camHome = { el: preview, parent: preview.parentNode ?? o.root };
+      camView.append(preview);
+    } else if (!want && camHome && camHome.el.parentNode === camView) {
+      camHome.parent.appendChild(camHome.el);
+    }
+    const docked = camView.firstElementChild as HTMLElement | null;
+    cam.hidden = !want || !docked || docked.hidden;
+  }
+
+  // ---- hands any time = pause ----
+  const now = o.now ?? ((): number => Date.now());
+  const cursorAt = o.handCursor ?? ((): Pt | null => handCursorPoint(doc));
+  /** The judge's hands paused the tour (it resumes itself after a quiet spell). */
+  let handPaused = false;
+  let lastHandAt = 0;
+  let lastPalm: Pt | null = null;
+  /** The walkthrough is playing with the camera on (not the warm up, practice or Show all). */
+  const handsLive = (): boolean => !!o.hands && o.hands.isOn() && !done && !gone && !practice && !scanning && !showingAll && index >= 0;
+  // The tour's own panels and an open review (pressing Approve moves the tour on, it is not a detour).
+  const overTourUi = (p: Pt | null): boolean => !!p && inside(p, [el, pop, monPop, realRoom.el, o.root.querySelector<HTMLElement>('.mc-review-dialog:not([hidden])')]);
+  function handUsed(): void {
+    lastHandAt = now();
+    if (handPaused) { if (handChip.textContent !== HANDS_PAUSED_LINE) handChip.textContent = HANDS_PAUSED_LINE; return; }
+    // Paused by hand already (Pause, her mouse): that pause is hers to end.
+    if (paused) return;
+    handPaused = true;
+    handChip.textContent = HANDS_PAUSED_LINE;
+    paused = true;
+    render();
+  }
+  function clearHandPause(): void {
+    if (!handPaused) return;
+    handPaused = false;
+    render();
+  }
+  function onHandEvent(ev: HandPracticeEvent): void {
+    if (!handsLive() || !isHandInteraction(ev)) return;
+    const at = cursorAt();
+    if (ev.kind === 'palmCursor') {
+      // A hand resting still, or a cursor on the tour's own controls, is not using the canvas.
+      const moved = !!at && !!lastPalm && Math.hypot(at.x - lastPalm.x, at.y - lastPalm.y) >= PALM_MOVE_PX;
+      lastPalm = at;
+      if (!moved || overTourUi(at)) return;
+    } else if (overTourUi(at)) return;
+    handUsed();
+  }
+  /** Called from every waiting loop: quiet long enough, no board held: play on. */
+  function checkHandResume(): void {
+    if (!handPaused) return;
+    if (!paused || !handsLive()) { clearHandPause(); return; }
+    let holding = false;
+    try { holding = !!o.hands?.holding?.(); } catch { holding = false; }
+    if (holding) { lastHandAt = now(); if (handChip.textContent !== HANDS_PAUSED_LINE) handChip.textContent = HANDS_PAUSED_LINE; return; }
+    const idle = now() - lastHandAt;
+    if (idle >= HANDS_IDLE_MS + HANDS_RESUME_SHOW_MS) { handPaused = false; paused = false; render(); return; }
+    if (idle >= HANDS_IDLE_MS && handChip.textContent !== HANDS_RESUMING_LINE) handChip.textContent = HANDS_RESUMING_LINE;
+  }
+  const offHands = o.hands ? o.hands.onEvent(onHandEvent) : null;
   /** "next": waiting for Next; "approve": a review is open (thumbs up approves it). */
   function showPop(mode: 'next' | 'approve' | null): void {
     if (!mode) { if (!pop.hidden) pop.hidden = true; return; }
@@ -470,6 +541,8 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   /** With hands on, a step that finished waits here for the judge's Next. */
   async function waitForNext(): Promise<void> {
     while (!gone && !advance && handsDriving()) {
+      checkHandResume();
+      syncCam();
       if (scanning) { await sleep(80); continue; }
       // A review open: her thumbs up approves it, and that moves the tour on.
       const review = reviewOpen();
@@ -481,8 +554,9 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   }
   // Show all boards runs straight through: nothing pauses it.
   const setPaused = (p: boolean): void => { if (p && showingAll && !done) return; if (paused !== p) { paused = p; render(); } };
-  pauseBtn.addEventListener('click', () => setPaused(!paused));
+  pauseBtn.addEventListener('click', () => { const was = paused; clearHandPause(); setPaused(!was); });
   nextBtn.addEventListener('click', () => {
+    clearHandPause();
     if (practice) { practice.skip(); return; }
     rush = true; advance = true; showPop(null); setPaused(false);
   });
@@ -553,6 +627,10 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
     if (done || practice) return;
     if (e === monitorEvent) return;
     if (el.contains(e.target as Node) || monPop.contains(e.target as Node)) return;
+    // A press the hands made (a fist tap is not a real click): the hands pause,
+    // which plays on by itself. Her own mouse or key: paused until she plays.
+    if (!e.isTrusted && handsLive()) { handUsed(); return; }
+    clearHandPause();
     setPaused(true);
   };
   o.root.addEventListener('pointerdown', userInput, true);
@@ -562,7 +640,8 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   async function hold(ms: number): Promise<void> {
     let waited = 0;
     while (!gone) {
-      if ((paused || scanning) && !showingAll) { await sleep(80); continue; }
+      syncCam();
+      if ((paused || scanning) && !showingAll) { checkHandResume(); await sleep(80); continue; }
       // Hands drive the tour: the Next popup stays up the whole step.
       if (handsDriving() && !scanning) showPop(reviewOpen() ? 'approve' : 'next');
       if (rush || waited >= ms) return;
@@ -577,6 +656,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
       try { if (cond()) return true; } catch { /* not there yet */ }
       if (waited >= ms) return false;
       await sleep(80);
+      checkHandResume();
       if (!paused) waited += 80;
     }
     return false;
@@ -769,7 +849,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
           if (steps[i]!.models && !showingAll) { try { o.showAiActivity?.(); } catch { /* best effort */ } }
           try { await steps[i]!.run(ctx); } catch (err) { o.onError?.(i, err); }
           // A paused tour stays on this step until Play (or Next).
-          while (paused && !rush && !gone) await sleep(80);
+          while (paused && !rush && !gone) { checkHandResume(); await sleep(80); }
           // Hands on: the judge moves the tour on (thumbs up or Next step).
           await waitForNext();
         }
@@ -790,9 +870,9 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
         return;
       }
     },
-    pause: () => setPaused(true),
-    play: () => setPaused(false),
-    next: () => { rush = true; setPaused(false); },
+    pause: () => { clearHandPause(); setPaused(true); },
+    play: () => { clearHandPause(); setPaused(false); },
+    next: () => { clearHandPause(); rush = true; setPaused(false); },
     showAll,
     rushing: () => showingAll && !done,
     isPaused: () => paused,
@@ -800,6 +880,8 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
     ended: () => done,
     destroy() {
       gone = true;
+      offHands?.();
+      if (camHome && camHome.el.parentNode === camView) camHome.parent.appendChild(camHome.el);
       o.root.removeEventListener('pointerdown', userInput, true);
       o.root.removeEventListener('keydown', userInput, true);
       realRoom.destroy();

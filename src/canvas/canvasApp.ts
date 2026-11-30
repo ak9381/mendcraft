@@ -7919,6 +7919,8 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         return { ok: handsOn === on };
       },
       onEvent: (cb: (ev: HandPracticeEvent) => void): (() => void) => { handPracticeSubs.add(cb); return () => { handPracticeSubs.delete(cb); }; },
+      /** A fist holds a board right now (the judges tour does not resume meanwhile). */
+      holding: (): boolean => handBoardFrom !== null,
       /** The tour's hand warm up: a small board to fist-drag, shown in the
        *  overview; remove() takes it away again without a trace (no history,
        *  no status line, nothing stored). */

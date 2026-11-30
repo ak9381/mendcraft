@@ -13,6 +13,9 @@ watch Nano on the device and Gemini in the cloud work through each step, labelle
 "Prepared replies · demo". To see the real thing, press **Replay the real run**
 on the AI monitor: six short screen recordings of it from our shoot, real models
 and real sends (the model steps of the tour show them too).
+With the camera on, your own camera view sits in the tour panel, and using
+your hands on the canvas pauses the tour; it plays on by itself after about
+5 s of no hand use (this needs a real camera to try).
 
 **Hands first:** the tour opens on a large "Use your hands" card over the
 dimmed canvas. **Turn on camera** is the only thing that starts the camera;

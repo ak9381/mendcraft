@@ -56,6 +56,8 @@ export interface PracticeHands {
   registered?(): boolean;
   /** The canvas's own Register scan; true once registered. */
   register?(): Promise<boolean>;
+  /** A fist is holding a board right now (the tour waits for it to let go). */
+  holding?(): boolean;
 }
 
 export interface PracticeOptions {

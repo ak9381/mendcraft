@@ -298,7 +298,9 @@ describe('the Real room card: our footage beside the simulated steps', () => {
     expect(find(/^Ask for a dashboard/)).toBe('monitor-dashboard');
     expect(find(/^“Draw the floor plan\.”/)).toBe('monitor-floorplan');
     expect(find(/^“Add a study next to bedroom 2\.”/)).toBe('monitor-study');
-    expect(find(/^“Add Kannada\.”/)).toBe('monitor-kannada');
+    // The tour ends in English: no Kannada step (the live app keeps "add Kannada").
+    expect(find(/Kannada|English/)).toBeUndefined();
+    expect(TOUR_STEPS.some((st) => st.realRoom === 'monitor-kannada')).toBe(false);
     expect(find(/^“Make it 3D\.”/)).toBeNull();
   });
 
@@ -528,11 +530,11 @@ describe('the whole tour on the real canvas', () => {
     // (b) the presses reached the simulated devices.
     expect(h.store.get('wiz-lamp-1')).toMatchObject({ on: true, brightness: 100 });
     expect(h.simRelayLog?.().some((m) => m.kind === 'gimbalMode' && m.text === 'face')).toBe(true);
-    // (c) the plan, its edit, 3D; (d) Kannada and back.
+    // (c) the plan, its edit, 3D; it stays in English the whole way.
     expect(h.frames().map((f) => f.title)).toContain('Floor plan');
     expect(said).toMatch(/Study/);
     expect(said).toMatch(/3D view/);
-    expect(langs.has('kn')).toBe(true);
+    expect(langs.has('kn')).toBe(false);
     expect(document.documentElement.lang).toBe('en');
     expect(said).not.toMatch(/No recorded reply|Nothing was generated/);
     // Board headers: prepared replies are never called recorded.
@@ -542,15 +544,15 @@ describe('the whole tour on the real canvas', () => {
     expect(root.textContent).not.toContain('Replay · recorded reply');
     // The Real room card came up beside its steps (1 phones, 3 approve, 4 lamp,
     // 6 gimbal), and the real AI monitor beside the model steps (2 dashboard,
-    // 7 floor plan, 8 study, 10 Kannada).
+    // 7 floor plan, 8 study).
     expect([...clips].sort()).toEqual(['0:phone-board', '1:monitor-dashboard', '2:desk', '3:lamp', '5:gimbal',
-      '6:monitor-floorplan', '7:monitor-study', '9:monitor-kannada']);
+      '6:monitor-floorplan', '7:monitor-study']);
     // (e) the end.
     expect(document.querySelector('.mc-tour-end-line')?.textContent).toBe(TOUR_END_LINE);
     fullRun = boardState(root, h);
     // The model steps opened the AI activity drawer (the hand off shows in this tab too).
     expect(aiShown).toEqual(TOUR_STEPS.flatMap((st, i) => (st.models ? [i] : [])));
-    expect(aiShown).toEqual([1, 2, 6, 7, 9]);
+    expect(aiShown).toEqual([1, 2, 6, 7]);
     expect(aiOpenSeen).toBe(true);
     // The AI monitor heard both models work, every message labelled a demo,
     // with the sizes the prepared requests would send (never real bytes).
@@ -599,7 +601,7 @@ describe('the whole tour on the real canvas', () => {
     const everything = root.querySelector<HTMLElement>('[data-cmd=everything]')!;
     let framed = 0;
     everything.addEventListener('click', () => { framed++; });
-    // With no holds Kannada is on screen only briefly: watch the attribute itself.
+    // The language never changes: watch the attribute itself.
     const langWatch = new MutationObserver(() => langs.add(document.documentElement.lang));
     langWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     const watch = setInterval(() => langs.add(document.documentElement.lang), 20);
@@ -610,10 +612,12 @@ describe('the whole tour on the real canvas', () => {
     try { await run; } finally { clearInterval(watch); langWatch.disconnect(); }
     expect(errors, h.statusSince(0).join(' | ')).toEqual([]);
     expect(p.ended()).toBe(true);
+    // The rushed run ends on 3D now: the simulated lamp's last ack may still be on its way.
+    await vi.waitFor(() => expect((h.store.get('wiz-lamp-1') as { pending?: boolean } | undefined)?.pending).toBe(false), { timeout: 5000 });
     expect(boardState(root, h)).toEqual(fullRun);
     // The gimbal tile too: Show all waits for both phones (the iPhone has the stand).
     expect(fullRun!.tiles).toContain('gimbal-tile');
-    expect(langs.has('kn')).toBe(true);
+    expect(langs.has('kn')).toBe(false);
     expect(document.documentElement.lang).toBe('en');
     expect(framed).toBe(1);
     expect(root.dataset.mode).toBe('overview');

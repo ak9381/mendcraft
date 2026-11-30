@@ -2220,6 +2220,21 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
 .mc-tour-end-line { margin: 0; font-size: 20px; font-weight: 650; }
 .mc-tour-end .mc-tour-live { min-height: 44px; padding: 0 18px; font-size: 16px; }
 .mc-tour-typing { box-shadow: 0 0 0 3px rgb(232 163 60 / 0.45); }
+/* Camera on: her own camera view (the canvas preview, face box and green hand
+   lines) docked at the top of the tour panel, so it never sits on a board. */
+.mc-tour-cam { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.mc-tour-cam[hidden] { display: none; }
+.mc-tour-cam-label { font-size: 12px; font-weight: 600; color: #4A453D; }
+.mc-tour-cam-view { width: 100%; display: flex; justify-content: center; }
+.mc-tour .mc-tour-cam .mc-face-preview {
+  position: relative; inset: auto; top: auto; left: auto; right: auto; bottom: auto; transform: none;
+  width: 224px; height: 168px; border-radius: 10px; opacity: 1; z-index: auto; box-shadow: none;
+}
+@media (max-height: 760px) { .mc-tour .mc-tour-cam .mc-face-preview { width: 160px; height: 120px; } }
+/* The hands paused the tour: a small chip, it plays on by itself. */
+.mc-tour-handchip { margin: 0; align-self: flex-start; padding: 4px 10px; border-radius: 999px;
+  background: #E8F5EC; color: #1E5B32; border: 1px solid #9CCFAE; font-size: 13px; font-weight: 600; }
+.mc-tour-handchip[hidden] { display: none; }
 /* The tour's "Real room" card (tourRealRoom.ts): bottom left, above the zoom
    controls and clear of the tour panel (bottom right). A short silent clip of
    the real moment. */
