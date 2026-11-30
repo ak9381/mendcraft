@@ -5319,7 +5319,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         levelTick: () => { try { return storage.getItem('mc.levelTick') === '1'; } catch { return false; } },
       })
     : null;
-  // Floor-plan hand edit (docs/plan/2026-11-26-plan-hands-design.md). The
+  // Floor-plan hand edit (plan/handEdit.ts, canvas/planHandSurface.ts). The
   // fist strokes and taps reach the plan through the hand pointer's surface
   // grab; here: the peace-and-move resize, and plan edits in the history.
   const PLAN_DRAW_CAPTURE_PX = 24;

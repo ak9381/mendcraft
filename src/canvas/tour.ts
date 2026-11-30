@@ -3,8 +3,10 @@
 // and sent, the review's Approve button, the tiles' own buttons. Every model
 // turn is answered by the replay engines from prepared replies bundled for
 // the tour (tests/fixtures/replies/, model outputs only); the lamp, speaker,
-// gimbal and phones are simulated. No live model, no relay, no camera.
-// A badge says so the whole time, and "Try it live" opens the real canvas.
+// gimbal and phones are simulated. No live model and no relay. The camera
+// starts only when the visitor presses Turn on camera (hand warm up and hand
+// control, tracked in the browser). A badge says so the whole time, and
+// "Try it live" opens the real canvas.
 import type { EngineId, SurfaceEngine } from './aiTurn';
 import type { TurnKind } from './replayEngine';
 import { LIVE_CANVAS_URL } from './bootFlags';

@@ -1,5 +1,4 @@
-// HAND EDIT on a floor-plan board, the DOM side (design:
-// docs/plan/2026-11-26-plan-hands-design.md). plan/handEdit.ts holds the
+// HAND EDIT on a floor-plan board, the DOM side. plan/handEdit.ts holds the
 // logic; this file gives it a face on each plan board while Hands is on:
 //
 //  - the mode banner ("Drawing walls with your hand — …") with the live size;

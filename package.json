@@ -1,5 +1,7 @@
 {
   "name": "mendcraft",
+  "description": "A smart canvas that builds around you. Speak or point, and get any app, any device, any language. Powered by Firebase AI Logic, with Gemini Nano on device and Gemini in the cloud.",
+  "keywords": ["firebase-ai-logic", "gemini-nano", "gemini", "hybrid-ai", "a2ui", "hand-gestures", "voice"],
   "private": true,
   "version": "0.1.0",
   "type": "module",

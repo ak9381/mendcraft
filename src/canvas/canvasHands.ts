@@ -1,9 +1,10 @@
 // Canvas hands adapter: maps the on-device hand gesture stream to canvas events.
 // From camera frames: 'frame' (raw landmarks, every frame — the hand pointer's
 // dwell / fist-grab / two-fist zoom run off this), 'point' with the
-// normalised fingertip, and 'palm' for a held open palm. Pinch is not used:
-// pinch, thumbs-up and palm swipe are not wired from frames (keep/drop are the
-// review buttons — fist-tap clickable — and voice).
+// normalised fingertip, and 'palm' for a held open palm. Pinch is not used,
+// and this file does not turn thumbs-up or a palm swipe into keep/drop: the
+// held right thumbs up that approves (and presses a highlighted button) is
+// the fixed gesture table, gestureBindings.ts + gestureHold.ts.
 import { classifyGesture, type Pt } from '../input/gestures';
 import { INDEX_TIP } from '../input/handLogic';
 import { createMotionRecognizer } from '../input/motionGestures';
@@ -53,10 +54,11 @@ export function createCanvasHandsAdapter(
   // visible, which is the "glitches when I hover" bug.
   const palmHold = createHoldGesture(HAND_FEEL.palmHoldMs, HAND_FEEL.palmRefractoryMs);
   // Live hand gestures are point (dwell), fist (grab/pan) and two fists
-  // (zoom) — all in handPointer.ts. Pinch → keep, a held thumbs-up → keep
-  // and a palm swipe → drop are NOT wired from camera frames any more: they
-  // fired by accident while pointing and grabbing. Keep/drop stay on the
-  // review card's buttons (dwell-clickable) and voice. The motion recognizer
+  // (zoom) — all in handPointer.ts. Pinch → keep and a palm swipe → drop are
+  // NOT wired from camera frames any more: they fired by accident while
+  // pointing and grabbing. Approve / reject by hand is a HELD right thumbs
+  // up / down through the fixed gesture table (gestureBindings.ts), which
+  // presses the review card's own buttons. The motion recognizer
   // still runs so suppressMotion keeps seeing its ids (taught gestures).
 
 

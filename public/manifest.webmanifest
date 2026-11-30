@@ -1,7 +1,7 @@
 {
   "name": "Mendcraft",
   "short_name": "Mendcraft",
-  "description": "Hands-free lamp & music remote for a paired Mendcraft laptop.",
+  "description": "A smart canvas that builds around you. Speak or point, and get any app, any device, any language.",
   "start_url": "/phone",
   "scope": "/",
   "display": "standalone",

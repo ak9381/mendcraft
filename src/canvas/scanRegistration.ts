@@ -192,7 +192,7 @@ export function createScanFlow(cfg: ScanConfig = SCAN_DEFAULTS): ScanFlow {
 
 // ---------------------------------------------------------------- persistence
 
-/** One owner per browser session; nothing ever leaves the device. */
+/** One owner per browser session, kept in this browser's storage. */
 export const OWNER_STORAGE_KEY = 'mc.owner.v2';
 
 export function loadOwner(storage: Pick<Storage, 'getItem'> | null | undefined): OwnerRecord | null {

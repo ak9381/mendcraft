@@ -1,5 +1,7 @@
-// MediaPipe HandLandmarker: webcam landmarks stay on-device, nothing is
-// uploaded. Pinch (thumb tip <-> index tip) drives select/drag gestures.
+// MediaPipe HandLandmarker for the older studio (src/main.ts, sim.ts): webcam
+// landmarks stay on-device, nothing is uploaded. Pinch (thumb tip <-> index
+// tip) drives select/drag gestures there. The canvas runs its own hand pointer
+// (src/canvas/handPointer.ts), where pinch does nothing.
 
 import { FilesetResolver, HandLandmarker, type HandLandmarkerResult } from '@mediapipe/tasks-vision';
 

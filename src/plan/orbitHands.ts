@@ -1,5 +1,4 @@
 // Hands on the plan's 3D view (no DOM; planHandSurface.ts gives it a face).
-// See docs/plan/2026-11-26-plan-hands-design.md, "3D view by hand".
 //
 //  - held fist + move  = orbit: sideways turns the model (yaw), up / down
 //    tilts it (pitch, clamped by the 3D view so it never goes under the floor

@@ -13,9 +13,11 @@
 // Popovers, sheets and dialogs are covered because candidates are
 // re-collected live; a visible aria-modal dialog limits targets to itself.
 //
-// The click is a FIST TAP: close the hand and re-open it within
-// HAND_FEEL.fistTapMs (300 ms) without moving — the target the palm was on
-// is clicked (magnet included; confirm actions need a direct hit). A board is
+// The main press is a held right thumbs up on what the palm highlights (the
+// fixed gesture table, gestureBindings.ts). This file's click is the backup,
+// a FIST TAP: close the hand and re-open it within HAND_FEEL.fistTapMs
+// (300 ms) without moving — the target the palm was on is clicked (magnet
+// included; confirm actions need a direct hit). A board is
 // focused by tapping its title (a button); a tap on a board's body or bare
 // canvas does nothing.
 //
@@ -99,7 +101,7 @@ export interface HandSurface {
   pinch2?(phase: 'start' | 'move' | 'end' | 'cancel', a?: { x: number; y: number }, b?: { x: number; y: number }, raw?: { a: { x: number; y: number }; b: { x: number; y: number } }): void;
   /** HAND EDIT (the live fist pipeline): while armed, a held fist over the
    *  surface draws / moves on it instead of moving the board or panning, and
-   *  a fist tap acts on it. See docs/plan/2026-11-26-plan-hands-design.md. */
+   *  a fist tap acts on it (plan/handEdit.ts). */
   handEdit?: HandSurfaceEdit;
 }
 export interface HandSurfaceEdit {
@@ -368,8 +370,9 @@ export interface HandPointerOptions {
   handsLocked?: () => boolean;
   /** Camera frame height ÷ width (for 3D finger angles). Default 9/16. */
   cameraAspect?: () => number;
-  /** Hover-to-click (dwell) on/off, read every frame. The fist tap is the
-   *  primary click; the app turns dwell on only as an opt-in fallback.
+  /** Hover-to-click (dwell) on/off, read every frame. The fist tap is this
+   *  file's click (the held right thumbs up in gestureBindings.ts is the main
+   *  press); the app turns dwell on only as an opt-in fallback.
    *  Default (option absent): on. When off there is no ring, but the magnet
    *  target is still outlined so the user sees what a tap will click. */
   dwellClick?: () => boolean;

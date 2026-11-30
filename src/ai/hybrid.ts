@@ -1,8 +1,13 @@
-// Firebase AI Logic hybrid wrapper: on-device model when available (Gemini
-// Nano in Chrome, Apple Foundation Models in the iOS Capacitor shell, or
-// Android ML Kit), gemini-3.5-flash-lite in the cloud otherwise,
-// deterministic rule parser as the always-on floor. Every model response is
-// re-validated with validateOp before it can reach the engine.
+// Firebase AI Logic hybrid wrapper. The canvas uses Gemini Nano in Chrome
+// (ONLY_ON_DEVICE: streamOnDevice) for drafts, small edits and chat, Gemini in
+// the cloud (ONLY_IN_CLOUD: runCanvasCloud, streamCanvasPlanOrThrow; model
+// name from Remote Config, gemini-3.5-flash-lite by default) for the bigger
+// jobs, and PREFER_ON_DEVICE with an image for identifyDevice. In the iOS
+// shell the on-device step is Apple Foundation Models through appleAI.ts, not
+// Firebase AI Logic; Android only reports ML Kit's Nano status. The older
+// studio's jobs also live here, with its deterministic rule parser as the
+// floor and every op re-validated with validateOp before it reaches the
+// engine.
 
 import { type Op } from '../core/ops';
 import { parseRefinedQuery, refinePrompt } from '../references/query';

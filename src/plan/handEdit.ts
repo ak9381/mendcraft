@@ -1,4 +1,4 @@
-// HAND EDIT for the floor plan (design: docs/plan/2026-11-26-plan-hands-design.md).
+// HAND EDIT for the floor plan.
 // No DOM. Turns the hand pointer's fist strokes, fist taps and peace travel
 // into the plan's OWN ops, sent through the same ToolContext.apply a mouse
 // edit uses (controller.applyOp: validated, undoable, op-logged):

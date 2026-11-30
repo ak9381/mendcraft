@@ -83,7 +83,7 @@ export interface ModeController {
    *  frames) so Redo can't replay a cancelled edit. */
   dropRedo?(n: number): void;
 
-  /** Download the current document (STL for part; DXF + JSON for plan). */
+  /** Download the current document (the plan mode exports DXF + JSON). */
   export(): void;
 
   /** Opaque document snapshot handed to this mode's renderer. */

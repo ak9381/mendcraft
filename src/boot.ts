@@ -25,8 +25,8 @@ const flags = loadFlags();
 type CapGlobal = { isNativePlatform?: () => boolean; getPlatform?: () => string };
 const cap = (window as unknown as { Capacitor?: CapGlobal }).Capacitor;
 const isNativeShell = Boolean(cap?.isNativePlatform?.());
-// The iOS shell boots the full Mendcraft app (setup, gestures, Add a device,
-// DockKit gimbal); the old lamp & music remote stays at /phone.
+// The iOS shell boots the canvas like every native shell (wantsCanvas, the
+// first branch below); the old lamp & music remote at /phone needs the remote flag.
 const isIosShell = isNativeShell && cap?.getPlatform?.() === 'ios';
 
 // sim-main: native shells and /canvas open the smart canvas page.
