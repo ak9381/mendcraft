@@ -1,5 +1,8 @@
 # Measured command accuracy
 
+These numbers are for the rules parser of the older studio's plan mode
+(`/studio?flags=studio`). The canvas, the main app, does not use that parser.
+
 Honest numbers from a fixed eval set, not vibes. The set is realistic, short,
 mom-style plan-mode utterances — disfluent and deictic ones included.
 

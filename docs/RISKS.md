@@ -5,6 +5,14 @@ Short, honest list of the ways Mendcraft can hurt, mislead, or exclude its user
 code pushes back on each. Kept next to `docs/PRIVACY.md` and the run log in
 `docs/LESSONS.md`.
 
+This list was first written for the older studio (`/studio?flags=studio`),
+where the press gesture is a pinch. Sections 3 to 5 still describe that
+studio's rules parser, routing and offline queue. On the canvas, the main app,
+every model result is a proposal on a review card that changes nothing until
+you approve it, each step uses a fixed inference mode (see
+`docs/ARCHITECTURE.md`), and the Nano and Gemini cards in the engine bar say
+which model ran.
+
 ## 1. Privacy — sensor data leaking to the cloud
 
 - **Risk:** camera frames, hand landmarks, face mesh or raw voice audio reaching
@@ -25,7 +33,8 @@ code pushes back on each. Kept next to `docs/PRIVACY.md` and the run log in
 - **Mitigation:** the model never emits geometry — every AI output is re-validated
   in code before it touches the scene. Confidence gating (`src/ai/confidence.ts`)
   splits sure / unsure / unknown; unsure → "Did you mean" chips; destructive ops
-  need an explicit pinch/tap confirm; nothing auto-sends (WhatsApp drafts are
+  need an explicit confirm (Approve on the canvas review card; a pinch or tap in
+  the studio); nothing auto-sends (WhatsApp drafts are
   never auto-sent). Every edit goes through the undo/redo op log.
 
 ## 3. Kannada (non-English) accuracy
@@ -62,8 +71,8 @@ code pushes back on each. Kept next to `docs/PRIVACY.md` and the run log in
 - **Risk:** the app itself is unusable for its target user — poor contrast, tiny
   targets, no screen-reader labels, keyboard traps.
 - **Mitigation:** deterministic a11y checks run on generated designs
-  (`src/core/a11y.ts`, before routing); the UI ships ARIA labels and large pinch
-  targets. `npm run a11y:axe` runs axe-core over every main screen in headless
+  (`src/core/a11y.ts`, before routing); the UI ships ARIA labels and large
+  targets for a hand pointer. `npm run a11y:axe` runs axe-core over every main screen in headless
   Chromium and reports serious/critical violations (see the run log). Not in the
   default test suite — it needs a browser + a built preview.
 

@@ -1,5 +1,11 @@
 # Lessons (read first, add to it at the end of every run)
 
+This is the working log from the first days (14 to 18 Nov 2026), kept as
+written. Back then Mendcraft was a hands-free design studio driven by pinch
+gestures, with a "part mode" for small printable helper objects. That studio
+now opens only behind the `studio` flag; the product is the smart canvas
+described in the README, where the press is a held right thumbs up.
+
 ## Scope freeze
 No new feature ideas beyond the build tracker. After the iPhone app and "replies in her language", only
 the listed Chrome items, recipes, quality items and polish. Bug fixes always allowed.

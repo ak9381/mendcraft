@@ -6,6 +6,10 @@ Mendcraft's voice and pinch gestures.
 
 It is not a full browser inside Mendcraft. It talks to the real Chrome tab.
 
+It works with the older Mendcraft Studio, which opens only behind the `studio`
+flag (https://mendcraft.web.app/studio?flags=studio). In the studio the press
+gesture is a pinch. The smart canvas, the main app, does not use the extension.
+
 ## What it can do
 
 From Mendcraft Studio, say:
@@ -50,7 +54,7 @@ There is no account, no analytics, and no network call of the extension's own.
 2. Turn on **Developer mode** (toggle in the top right).
 3. Click **Load unpacked**.
 4. Pick this `extension/` folder (the one that contains `manifest.json`).
-5. Open [Mendcraft Studio](https://mendcraft.web.app/studio). The status bar
+5. Open [Mendcraft Studio](https://mendcraft.web.app/studio?flags=studio). The status bar
    should say **Chrome extension connected**. First-run setup also has a short
    **Connect Chrome** step.
 

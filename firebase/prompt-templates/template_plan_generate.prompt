@@ -1,8 +1,8 @@
 ---
 # Firebase AI Logic server prompt template (dotprompt format).
 # Template ID: template_plan_generate  → Remote Config key: template_plan_generate
-# Called from src/ai/hybrid.ts runBigCloudJob() for plan-mode "generate a whole
-# plan". The client sends templateVariables { request, preamble }; the CODE
+# Called from src/ai/hybrid.ts runBigCloudJob() via generatePlan() for the older
+# studio's plan mode, "generate a whole plan" (the canvas uses inline prompts). The client sends templateVariables { request, preamble }; the CODE
 # re-validates every returned room/door/window before it touches the scene, so
 # this template only shapes the model, it is never trusted.
 model: googleai/gemini-3.5-flash-lite

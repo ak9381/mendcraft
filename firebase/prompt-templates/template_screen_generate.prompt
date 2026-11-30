@@ -1,10 +1,9 @@
 ---
 # Firebase AI Logic server prompt template (dotprompt format).
-# Template ID: template_screen_generate  → Remote Config key: template_screen_generate
-# Called from src/ai/hybrid.ts runBigCloudJob() for ui-mode "generate a whole
-# screen". The client sends templateVariables { request, preamble }; CODE expands
-# and re-validates the returned document into a Frame, so this only shapes the
-# model and is never trusted.
+# Template ID: template_screen_generate (no Remote Config key reads it)
+# Not called by any client code today: Remote Config only carries the plan
+# template ID (src/firebase/remoteConfig.ts). Kept from the older studio's
+# ui mode ("generate a whole screen"); the studio no longer has that mode.
 model: googleai/gemini-3.5-flash-lite
 config:
   temperature: 0.2

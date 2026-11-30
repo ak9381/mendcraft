@@ -9,17 +9,17 @@ Project: the Mendcraft Firebase project (same one `src/firebase/app.ts` reads
 from `.env`). Firebase AI Logic + App Check must already be set up (they are —
 App Check uses reCAPTCHA Enterprise; see `src/firebase/appCheck.ts`).
 
-## 1. Publish the server prompt templates
+## 1. Publish the server prompt template (optional, older studio only)
 
-For each file in `firebase/prompt-templates/`, create a server prompt template
-with the **exact ID used as the file name** (the client reads these IDs from
-Remote Config):
+The client reads one template ID from Remote Config, `template_plan_generate`,
+and only the older studio's "generate a whole plan" uses it
+(`generatePlan()` in `src/ai/hybrid.ts`). The canvas uses inline prompts. The
+other two files in `firebase/prompt-templates/` (`template_screen_generate`,
+`template_part_design`) are not read by any client code today.
 
 | File | Template ID |
 | --- | --- |
 | `template_plan_generate.prompt` | `template_plan_generate` |
-| `template_screen_generate.prompt` | `template_screen_generate` |
-| `template_part_design.prompt` | `template_part_design` |
 
 1. Firebase console → **AI Logic** → **Prompt templates** (also reachable via the
    Firebase CLI / Genkit dotprompt tooling — the files are in dotprompt format).
@@ -27,7 +27,7 @@ Remote Config):
 3. Set the template **ID** to the value in the table above.
 4. Confirm the input variables are `request` and `preamble` (the client sends
    `templateVariables: { request, preamble }`).
-5. **Publish** each template.
+5. **Publish** the template.
 
 The client only calls a template when its Remote Config ID is non-empty (step 2),
 and even then falls back to the inline prompt on any error — so publishing a
@@ -36,13 +36,11 @@ template is safe to do incrementally.
 ## 2. Point Remote Config at the templates (and TTS voice)
 
 Firebase console → **Remote Config**. Add/set these parameters (string values).
-Leaving a template param **empty** keeps the inline-prompt path — the default.
+Leaving the template param **empty** keeps the inline-prompt path — the default.
 
 | Parameter | Value to enable | Default (empty = inline) |
 | --- | --- | --- |
 | `template_plan_generate` | `template_plan_generate` | *(empty)* |
-| `template_screen_generate` | `template_screen_generate` | *(empty)* |
-| `template_part_design` | `template_part_design` | *(empty)* |
 | `cloud_tts_model` | e.g. `gemini-2.5-flash-preview-tts` | `gemini-2.5-flash-preview-tts` |
 | `cloud_tts_voice` | a Chirp3 HD voice name, e.g. `Kore` | `Kore` |
 | `cloud_model` | e.g. `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` |

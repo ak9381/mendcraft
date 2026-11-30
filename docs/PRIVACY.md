@@ -1,13 +1,21 @@
 # What leaves this device (privacy ledger)
 
-Mendcraft is built for someone with limited hand use who designs by pinch + voice.
+Mendcraft is built for people for whom keyboards, mice and touch screens are
+slow or painful, so they use it by voice and hand gestures.
 The camera, microphone, hand landmarks and face mesh are the *input* — they are the
 most sensitive thing in the app, and the whole design keeps them on the machine.
 
+On the canvas (the main app) the "N B sent to cloud" counter and each review's
+receipt come from `src/canvas/ledger.ts`, with bytes measured on the real
+request by `src/ai/cloudFetchWatch.ts`. Several sections below (the Chrome
+extension, picture references, the CAD copilot) describe the older studio,
+which only opens behind the `studio` flag (`/studio?flags=studio`); there the
+press gesture is a pinch.
+
 This file is the human-readable twin of two machine-checked things:
 
-- **`src/core/ledger.ts`** — the runtime "What left this device" ledger behind the
-  honest AI-source badge. Every cloud round trip is recorded with the abstract
+- **`src/core/ledger.ts`** — the older studio's runtime "What left this device"
+  ledger behind its AI-source badge. Every cloud round trip is recorded with the abstract
   payload, its byte size, and why it was routed out.
 - **`src/core/outbound.ts`** — the static registry of every outbound *kind*.
   `tests/privacyDrift.test.ts` fails the build if a new network/cloud call appears
@@ -19,7 +27,7 @@ silently.
 
 ## The one-line claim
 
-**The camera frames, hand landmarks, face mesh and raw voice audio never leave this device** — with two user-initiated, documented exceptions (point-and-say, and add-a-device when Nano can't run), and one peer path (phone↔laptop relay). Everything the cloud ever sees is abstract: the command text and the re-validated design ops.
+**The live camera video, hand landmarks and face mesh never leave this device** — with two user-initiated, documented exceptions (point-and-say, and add-a-device when Nano can't run), and one peer path (phone↔laptop relay). Voice audio is never sent to Gemini: Chrome's own speech recognition turns it into text, and in Chrome that service needs the network, so voice does not work offline. What Gemini sees is text (redacted on the canvas) and, only in the two image paths below, still frames (never video).
 
 ## Known outbound kinds
 
@@ -110,7 +118,7 @@ Inside the iOS (or Android) Capacitor shell, sign-in is opened on the web app
 at https://mendcraft.web.app because the `/spotify` redirect cannot return to
 the app yet.
 
-### Chrome extension — same computer, never the cloud
+### Chrome extension — same computer, never the cloud (studio only)
 
 The optional Mendcraft Chrome extension lets her copy from and paste into any
 Chrome tab with voice or a pinch. Mendcraft talks to it with
@@ -132,7 +140,7 @@ real Google Images or Pinterest tab, overlay numbered badges, and bring a
 picked picture back to the canvas. The extension never types into any field,
 including password or payment fields.
 
-### Picture references — the real web, Openverse fallback, and Gemini drawings
+### Picture references — the real web, Openverse fallback, and Gemini drawings (studio only)
 
 When she says "find me references for drawings" (or "show me pictures of …")
 and picks **Search the web**, Mendcraft asks the Chrome extension to open a
@@ -165,11 +173,13 @@ themselves.
   counted, so a regression surfaces in the ledger instead of leaking silently.
 - **Honest badge**: ON-DEVICE / CLOUD / RULES / SIM, always with the router's
   reason. A `PREFER_ON_DEVICE` call that fell back to the cloud shows CLOUD.
-- **Confirm before apply/send**: any unsure or destructive change needs an
-  explicit pinch/tap; nothing auto-sends.
+- **Confirm before apply/send**: on the canvas nothing changes until you press
+  Approve on the review card (a click or a held right thumbs up); in the
+  studio an unsure or destructive change needs a pinch or tap. Nothing
+  auto-sends.
 
 
-## CAD copilot and site book
+## CAD copilot and site book (studio only)
 
 - Plan questions (wall thickness, room sizes, door widths) are answered on the device from the drawing data; nothing is sent.
 - Hard questions, guideline explanations, client email drafts and 3D materials go to Gemini via Firebase AI Logic as text (question + abstract plan summary).
