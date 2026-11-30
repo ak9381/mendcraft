@@ -548,6 +548,7 @@ if (tourMod && tourReplies && handle) {
     root,
     badge: tourMod.tourBadgeText(tourReplies),
     paired: () => !!h.edgeLayout().right || !!h.edgeLayout().left,
+    phones: () => h.pairedPhones(),
     // The optional hand practice at the end: the camera starts only on its consent button.
     hands: h.hands,
     // Hands first: the tour opens on the consent card, then the Register scan;

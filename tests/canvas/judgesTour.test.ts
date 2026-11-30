@@ -373,7 +373,7 @@ describe('the whole tour on the real canvas', () => {
     const reached: number[] = [];
     const p = createTourPlayer({
       root, badge: tourBadgeText(r), sleep: tick, typeMs: 1,
-      paired: () => !!h.edgeLayout().right,
+      paired: () => !!h.edgeLayout().right, phones: () => h.pairedPhones(),
       onError: (i, e) => errors.push(`${i + 1}: ${e instanceof Error ? e.message : String(e)}`),
     });
     expect(document.querySelector('.mc-tour-badge')?.textContent).toBe('Demo · prepared AI answers · simulated devices');
@@ -444,7 +444,7 @@ describe('the whole tour on the real canvas', () => {
     const langs = new Set<string>();
     const p = createTourPlayer({
       root, badge: tourBadgeText(r), sleep: tick, typeMs: 1, hands: h.hands,
-      paired: () => !!h.edgeLayout().right,
+      paired: () => !!h.edgeLayout().right, phones: () => h.pairedPhones(),
       onError: (i, e) => errors.push(`${i + 1}: ${e instanceof Error ? e.message : String(e)}`),
     });
     rushing = () => p.rushing();
@@ -464,6 +464,8 @@ describe('the whole tour on the real canvas', () => {
     expect(errors, h.statusSince(0).join(' | ')).toEqual([]);
     expect(p.ended()).toBe(true);
     expect(boardState(root, h)).toEqual(fullRun);
+    // The gimbal tile too: Show all waits for both phones (the iPhone has the stand).
+    expect(fullRun!.tiles).toContain('gimbal-tile');
     expect(langs.has('kn')).toBe(true);
     expect(document.documentElement.lang).toBe('en');
     expect(framed).toBe(1);

@@ -107,6 +107,8 @@ export interface TourCtx {
   until(cond: () => boolean, ms?: number): Promise<boolean>;
   /** The SIM phones have joined. */
   paired(): boolean;
+  /** How many phones have joined (the second, the iPhone, carries the stand). */
+  phones(): number;
   root: HTMLElement;
 }
 
@@ -127,6 +129,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
   { caption: 'Two simulated phones join the laptop (one has a gimbal stand).', realRoom: 'phone-board', async run(c) {
     await c.type('connect devices');
     await c.until(() => c.paired(), 15000);
+    // Both phones, even when rushed: the gimbal tile needs the iPhone's stand.
+    await c.until(() => c.phones() >= 2, 6000);
     await c.hold(2500);
   } },
   { caption: 'Ask for a dashboard. Nano drafts it on this device (0 B sent), then Gemini refines it.', async run(c) {
@@ -212,6 +216,8 @@ export interface TourPlayerOptions {
   badge: string;
   /** The SIM phones have joined (the canvas's edge layout has a phone). */
   paired: () => boolean;
+  /** Phones joined so far (default: 2 once paired). */
+  phones?: () => number;
   /** Restart (default: reload this page — the tour keeps nothing). */
   restart?: () => void;
   /** Typing speed, ms per character. */
@@ -517,6 +523,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   const ctx: TourCtx = {
     root: o.root,
     paired: () => { try { return o.paired(); } catch { return false; } },
+    phones: () => { try { return o.phones ? o.phones() : o.paired() ? 2 : 0; } catch { return 0; } },
     hold,
     until,
     async type(text) {

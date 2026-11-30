@@ -7886,6 +7886,8 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     statusSince: (mark: number) => statusLog.slice(Math.max(0, mark - statusBase)),
     /** Which phone is on which edge now (only phones that can take a board). */
     edgeLayout: () => edgeLayout(),
+    /** Phones paired now (the SIM ones too): the judges tour waits for both. */
+    pairedPhones: (): number => pairFirst.phones().length,
     sendBoard,
     /** The laptop hands, for a guide that teaches them (the judges tour's
      *  practice): turn them on or off through the Hands button's own path, and
