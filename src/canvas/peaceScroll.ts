@@ -2,7 +2,7 @@
 // sign (index + middle up) that MOVES scrolls what is under the hand. Pure,
 // clock-injected; gestureControl applies the deltas to the DOM.
 //
-// Direction (Akash, 26 Nov: option B): SCROLL-WHEEL style — the hand moves
+// Direction (chosen 26 Nov): SCROLL-WHEEL style — the hand moves
 // DOWN = show what is below (the content moves up), like voice "scroll down".
 // One constant (SCROLL_STYLE) flips it to trackpad / natural.
 //

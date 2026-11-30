@@ -1,4 +1,6 @@
-// MORPH FLOW: pinch-and-hold (or mouse/touch long-press) a tile ~1s, a small
+// MORPH FLOW: long-press a tile ~1s (mouse or touch on the laptop; on the
+// phone, the mic button with a tile selected; the hand pointer's pinch edges
+// reach it only through the sim/test pinch() path), a small
 // card names it, the mic opens, she speaks a change, Nano redacts on-device,
 // Gemini returns ONE replacement tile that is spliced into the plan in place.
 // This module owns the orchestration state machine (idle → hold → card →

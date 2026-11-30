@@ -9,7 +9,7 @@ import {
 
 describe('thresholdsFromMinOpen (trace units)', () => {
   it('places enter between a real close (~0.18) and a real open (~0.90)', () => {
-    // Akash's Chrome trace on ed616aa: p1=0.18, p5=0.20, p50=0.50, max=1.26.
+    // The Chrome trace on ed616aa: p1=0.18, p5=0.20, p50=0.50, max=1.26.
     const { pinchOn, pinchOff } = thresholdsFromMinOpen(0.18, 0.90);
     expect(pinchOn).toBeGreaterThan(0.18);
     expect(pinchOn).toBeLessThanOrEqual(0.40);

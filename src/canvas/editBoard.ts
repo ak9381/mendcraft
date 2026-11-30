@@ -93,7 +93,7 @@ function boxesOverlap(a: ItemLayout, b: ItemLayout, tol = 2): boolean {
     Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top) > tol;
 }
 
-/** Self-check overlap decision (Akash, 23 Nov): a manual move/resize that lands
+/** Self-check overlap decision: a manual move/resize that lands
  *  a tile on top of others is nudged to the NEAREST free spot (same size)
  *  instead of having its contents rewritten. Returns null when `box` already
  *  overlaps nothing. Candidates hug each other tile's edges (and keep the
@@ -131,7 +131,7 @@ export function nearestFreeSpot(box: ItemLayout, others: readonly ItemLayout[], 
 /** A two-hand grab this close to a tile corner takes hold of that corner. */
 export const CORNER_GRAB_PX = 60;
 
-/** Pure: Akash's two-hand anchored resize. Each finger is assigned to the
+/** Pure: the two-hand anchored resize. Each finger is assigned to the
  *  NEAREST corner of the grab-time `box`; that corner then tracks its finger's
  *  delta. Opposite corners → the box spans between the two fingers; same-side
  *  corners → that shared edge moves (the other axis of each corner still
@@ -526,7 +526,7 @@ export interface EditBoardController {
   setEditing(on: boolean): void;
   /** Call whenever the focused frame (or its availability) changes. */
   setFocus(frameId: string | null, available: boolean): void;
-  /** Two-hand anchored tile resize while editing, in Akash's corner-tracking
+  /** Two-hand anchored tile resize while editing, in the corner-tracking
    *  model. 'start' hit-tests the tile under the pinch midpoint and grabs it
    *  (returns false if none / not editing); 'move' moves whichever corner(s)
    *  each finger grabbed to follow the fingers ({@link resizeToCorners}); 'end'

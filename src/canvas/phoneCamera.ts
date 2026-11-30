@@ -309,8 +309,8 @@ export function createPhoneCamera(deps: PhoneCameraDeps = {}): PhoneCamera {
 
 /** The phone shell gets the ONE shared camera hub on both platforms.
  *  Hand CONTROL (palm cursor, fist tap, grab, zoom) is behind the Hands pill
- *  on both, off by default and facing-gated: phoneHandsControl = Android ||
- *  iPhone-with-the-pill-on (the pill decides at run time). Hand SENSING (frames
+ *  on both, off by default and facing-gated: phoneHandsAllowed is true for
+ *  Android and iOS shells, and the pill decides at run time. Hand SENSING (frames
  *  for the gimbal and point-to-connect, never UI actions) is the iPhone's:
  *  see phoneSensingAllowed and phoneSensor.ts. */
 export function phoneHandsAllowed(phoneShell: boolean, platform: 'ios' | 'android' | null | undefined): boolean {

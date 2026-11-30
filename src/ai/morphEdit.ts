@@ -1,4 +1,4 @@
-// MORPH EDIT: the pure, scoped edit pipeline behind "pinch-hold a tile and
+// MORPH EDIT: the pure, scoped edit pipeline behind "long-press a tile and
 // speak a change". The cloud leg only ever sees the redacted utterance, ONE
 // tile's JSON (device ids masked with the session's "Device N" placeholders)
 // and a one-line board context — never the other tiles. The reply is a whole

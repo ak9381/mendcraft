@@ -1,6 +1,6 @@
-// Hand control on the phone shell (Android app only; the iPhone app has no
-// phone hands). The same pointer as
-// the laptop — palm cursor, fist TAP = click, held fist + move = move board /
+// Hand control on the phone shell (Android and iPhone apps; see
+// phoneHandsAllowed in phoneCamera.ts). The same pointer as
+// the laptop — palm cursor, fist TAP = backup click, held fist + move = move board /
 // pan, two fists = zoom, facing gate — fed from the shared FRONT camera
 // (phoneCamera.ts; look-to-edit rides the same stream and tracker).
 //

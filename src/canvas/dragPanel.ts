@@ -1,7 +1,7 @@
-// Draggable floating panels (the Nano/Gemini terminals): pinch-hold on a
+// Draggable floating panels (the Nano/Gemini terminals): a held fist on a
 // title bar with the virtual hand, or an ordinary mouse/touch drag — both
-// land here as plain PointerEvents (see handPointer.ts's DRAG_HANDLE branch,
-// which dispatches synthetic pointerdown/move/up at the pinch position for
+// land here as plain PointerEvents (see handPointer.ts's DRAG_HANDLE grab,
+// which dispatches synthetic pointerdown/move/up at the hand position for
 // the hand path; real input needs no translation). A panel starts docked in
 // its normal document-flow spot; the first drag "undocks" it into a fixed
 // floating position (leaving a same-size spacer so layout below it doesn't
@@ -204,7 +204,7 @@ export interface ResizablePanel {
 /**
  * Corner-handle resize for a floating terminal (A6-008). The handle is a
  * `[data-mc-resize-handle]`, so the same mouse/touch drag and the virtual-hand
- * pinch-drag (handPointer dispatches synthetic pointer events to it) both land
+ * fist drag (handPointer dispatches synthetic pointer events to it) both land
  * here. Width/height are clamped to [MIN_PANEL, MAX_PANEL] and the viewport,
  * and the size persists per panel in sessionStorage exactly like position.
  */

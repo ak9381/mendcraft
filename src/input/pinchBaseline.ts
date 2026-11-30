@@ -1,7 +1,7 @@
 // Pinch thresholds in the SAME units as the live gesture trace's
 // `pinchDistance`: thumb–index tip gap divided by wrist→middle-MCP hand size.
 //
-// A real MediaPipe pinch on Akash's Chrome (ed616aa, 240 frames) never went
+// A real MediaPipe pinch traced in Chrome (ed616aa, 240 frames) never went
 // below 0.18 (p1=0.18, p5=0.20, p50=0.50, max=1.26). The earlier 0.045/0.07
 // band was the right formula but the wrong scale for a live hand, so pinch
 // could not fire. Defaults sit on that measured close (0.20 / 0.30).

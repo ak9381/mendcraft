@@ -213,8 +213,8 @@ export type ReachBox = HandFeelConfig['reach'];
  *    own 30 fps) while a hand was seen in the last idleAfterMs; 10 fps
  *    (idleIntervalMs 100) once no hand has been seen for 2 s — still quick
  *    enough to notice a raised hand within ~100 ms.
- *  - Dwell (hover-to-click) stays opt-in, as on the laptop: the fist tap is
- *    the click.
+ *  - Dwell (hover-to-click) stays opt-in, as on the laptop: the held right
+ *    thumbs up is the main press and the fist tap the backup click.
  *
  * Starting numbers from geometry, not from the real phones — verify on an
  * iPhone 16 Pro Max and a Nothing Phone 3a.

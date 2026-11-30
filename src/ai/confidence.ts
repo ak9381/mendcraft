@@ -1,11 +1,11 @@
 // CONFIDENCE STATES + CHOOSER + CONFIRM GATING (pure, DOM-free).
 //
-// Every voice/pinch command result lands in one of three states before it may
+// Every voice/typed command result lands in one of three states before it may
 // touch the document:
 //   sure    -> apply now (exact rules, rule/model agreement, or high model
 //              confidence);
 //   unsure  -> "Did you mean…?" with up to 3 big choice chips; NOTHING is
-//              applied until the user picks one (pinch/click a chip or say
+//              applied until the user picks one (click or press a chip, or say
 //              "first"/"second" — Kannada words too);
 //   unknown -> say so and suggest commands.
 // Destructive ops (delete many, clear, overwrite) need an explicit confirm

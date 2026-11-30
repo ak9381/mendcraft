@@ -4,7 +4,7 @@
 // a second list. A chip appears the moment its agent starts (staggered, not
 // all at once), pulses while working, checks off when done, and opens a
 // floating mini terminal streaming that one agent's own log when tapped or
-// pinched. Canvas cursors stay pointer-events:none; chips are real <button>s.
+// pressed by hand. Canvas cursors stay pointer-events:none; chips are real <button>s.
 import type { SwarmAgentSpec, SwarmKind } from './swarmAgents';
 
 const STAGGER_MS = 70;
@@ -164,7 +164,7 @@ export function mountSwarmDock(aiPanel: HTMLElement, root: HTMLElement, opts: Sw
     closeMini();
   }
   doc.addEventListener('pointerdown', onDocPointerDown, true);
-  // A hand pinch (handPointer's HAND_PRESS) dismisses the same way a mouse press does.
+  // A hand press (handPointer's HAND_PRESS) dismisses the same way a mouse press does.
   doc.addEventListener('mc-hand-press', onDocPointerDown, true);
 
   function markWorking(id: string): void {

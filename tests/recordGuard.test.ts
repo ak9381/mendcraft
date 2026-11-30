@@ -18,7 +18,7 @@ describe('what the recorder refuses to write', () => {
   it('a device id or device-tile label the journey did not set up', () => {
     expect(foreignDevices('{"t":"Home","d":["wiz-a8bb50e1"]}', JOURNEY_DEVICES)).toEqual(['wiz-a8bb50e1']);
     expect(unsafeFixture(file('{"tiles":[{"type":"lamp","deviceId":"bedroom-wiz","label":"Lamp"}]}'), opts)).toMatch(/a device the journey did not set up/);
-    expect(unsafeFixture(file('{"tiles":[{"type":"music","deviceId":"speaker-sim","label":"Akash\'s Echo"}]}'), opts)).toMatch(/a device the journey did not set up/);
+    expect(unsafeFixture(file('{"tiles":[{"type":"music","deviceId":"speaker-sim","label":"Home Echo"}]}'), opts)).toMatch(/a device the journey did not set up/);
     expect(unsafeFixture(file('prose "deviceId": "real-plug-7" then'), opts)).toMatch(/a device/);
     // A device word plus any other word must be a fixture's own label exactly.
     expect(foreignDevices('{"tiles":[{"type":"lamp","deviceId":"wiz-lamp-1","label":"Desk lamp"}]}', JOURNEY_DEVICES)).toEqual(['Desk lamp']);

@@ -51,7 +51,7 @@ describe('resizeByHandle (A4-006..A4-012 all 8 handles)', () => {
   });
 });
 
-// Akash's natural two-hand model: each hand grabs the NEAREST corner of the
+// The natural two-hand model: each hand grabs the NEAREST corner of the
 // tile and that corner tracks its finger. These are the pure-geometry proofs;
 // the stateful hit-test/commit path is exercised under mountEditBoard below.
 describe('resizeToCorners (A4-013/A4-014 two-hand anchored resize)', () => {
@@ -639,7 +639,7 @@ describe('Edit chrome survives a board re-render (A3-006 follow-up)', () => {
   });
 });
 
-describe('self-check overlap: nudge a manually moved tile clear (Akash, 23 Nov)', () => {
+describe('self-check overlap: nudge a manually moved tile clear (23 Nov)', () => {
   const bounds = { left: 12, top: 12, width: 1000, height: 100000 };
   it('nearestFreeSpot: no overlap -> null (nothing to do)', () => {
     expect(nearestFreeSpot({ left: 12, top: 12, width: 100, height: 100 }, [{ left: 200, top: 12, width: 100, height: 100 }], bounds)).toBeNull();

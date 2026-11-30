@@ -1,5 +1,5 @@
-// LEVEL CONTROLS by gesture (design 26 Nov, Akash: "anything with a slider —
-// can I not have a gesture?"): the peace-and-move gesture over a level
+// LEVEL CONTROLS by gesture (design 26 Nov: anything with a slider
+// gets a gesture too): the peace-and-move gesture over a level
 // control steps it instead of scrolling — move up = more, down = less, one
 // step per LEVEL_STEP_PX of hand travel.
 //

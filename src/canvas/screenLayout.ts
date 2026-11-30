@@ -1,5 +1,5 @@
-// Screen arrangement + cross-device edge intent — PURE geometry, no DOM. Akash
-// puts the Nothing phone to the LEFT of the laptop and the iPhone to the RIGHT;
+// Screen arrangement + cross-device edge intent — PURE geometry, no DOM. The
+// demo room puts the Nothing phone to the LEFT of the laptop and the iPhone to the RIGHT;
 // this module decides which viewport edge means which phone, how strong the edge
 // glow is as a tile nears it, and (with a small dwell/tremor guard) when a drag
 // has actually committed to a transfer. The phone side mirrors it: a tile

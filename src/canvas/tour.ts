@@ -809,7 +809,8 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
     card.innerHTML = `<p class="mc-tour-end-line"></p><div class="mc-tour-end-actions"><a class="mc-btn primary mc-tour-live" href="${LIVE_CANVAS_URL}">Try it live</a>${finished ? '<button type="button" class="mc-btn mc-tour-end-restart">Restart</button>' : ''}</div>`;
     card.querySelector('.mc-tour-end-line')!.textContent = finished ? PRACTICE_FINISH : TOUR_END_LINE;
     card.querySelector('.mc-tour-end-restart')?.addEventListener('click', restart);
-    // With hands on, the camera stays on here so a fist tap can press these.
+    // With hands on, the camera stays on here so a hand press (the held right
+    // thumbs up, or the backup fist tap) can press these.
     card.querySelector('.mc-tour-live')?.addEventListener('click', () => { void handsOff(); });
     el.prepend(card);
     el.classList.add('is-ended');

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// The canvas's hand gestures are open palm to point, fist tap to click, hold a
-// fist to drag and two fists to zoom — never a pinch. No line she can read on
+// The canvas's hand gestures are open palm to point, a held right thumbs up
+// to press (a fist tap as the backup click), hold a fist to drag and two
+// fists to zoom — never a pinch. No line she can read on
 // the canvas may tell her to pinch. (Internal identifiers such as
 // 'pinch-hold-still' are not wording and stay.)
 import fs from 'node:fs';

@@ -4,7 +4,7 @@
 // adds the two angles the round-2 checklist flagged as still unverified
 // (A4-030 left/right-hand parity, A4-031 slow drift vs fast jerk) plus two
 // quick confirmations (A4-023 tap, A4-024 slop-cancel) of rows the checklist
-// listed as GAP-UNTESTED "per agent" even though morphHold.test.ts already
+// listed as GAP-UNTESTED even though morphHold.test.ts already
 // covers their exact scenario.
 import { describe, expect, it } from 'vitest';
 import { createMorphHold } from '../../src/canvas/morphHold';

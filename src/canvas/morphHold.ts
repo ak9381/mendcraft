@@ -1,13 +1,14 @@
-// MORPH HOLD: the pure tap/hold/drag classifier behind "pinch-and-hold a
+// MORPH HOLD: the pure tap/hold/drag classifier behind "long-press a
 // tile, speak a change". Android's ViewConfiguration shape (classify by the
 // first threshold crossed: movement past slop cancels the hold timer; the
 // timer only fires if the pointer stayed inside the slop radius the whole
 // time), with a hand-sized slop and an injected clock so every path — camera
 // hand, mouse, touch, ?sim=1 — runs the exact same machine.
 //
-// Pinch flutter is NOT this module's problem: the hand adapter feeds it the
-// debounced edges of handFeel's pinch FSM (engage/release frames + One Euro),
-// so a 1–2 frame ratio dip never reaches arm/release here.
+// Pinch flutter is NOT this module's problem: the hand adapter (handPointer's
+// onPinch, driven only by its sim/test pinch() API — the live camera pipeline
+// has no pinch) feeds it debounced edges, so a 1–2 frame dip never reaches
+// arm/release here.
 
 import type { Pt } from '../input/handLogic';
 

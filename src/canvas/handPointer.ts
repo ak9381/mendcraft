@@ -77,8 +77,10 @@ export const INTERACTIVE =
 /** A drawing area that takes the hand directly (the floor-plan board): no
  *  controls inside, so the pointer hands it hover, tap and drag in client px.
  *  Found via `[data-hand-surface]` + the element's `__mcHandSurface`. */
-/** Fired (bubbling, composed) where a real hand pinch lands — the hand's
- *  stand-in for the pointerdown a mouse press would fire there. */
+/** Fired (bubbling, composed) where a slot's press lands — the hand's
+ *  stand-in for the pointerdown a mouse press would fire there. Only the
+ *  pinch() press API (tests, sim, selfCheck) fires it; live tracking has no
+ *  pinch. */
 export const HAND_PRESS = 'mc-hand-press';
 /** The pinch that a HAND_PRESS started has ended (released or hand lost). */
 export const HAND_RELEASE = 'mc-hand-release';
@@ -329,8 +331,8 @@ export interface HandPointerOptions {
   createDragEvent?: (type: string, p: P) => Event;
   /** Observer on the debounced pinch edges (the morph hold classifier's hand
    *  adapter). 'down' carries the FROZEN aim point (pre-pinch position);
-   *  'move' carries the live point every pinched frame; fires for both real
-   *  tracking frames and the sim pinch() path. Purely additive — it never
+   *  'move' carries the live point every pinched frame; fires only on the
+   *  pinch() press path (tests, sim), since live tracking has no pinch. Purely additive — it never
    *  changes what the pointer itself does. */
   onPinch?: (ev: { phase: 'down' | 'move' | 'up' | 'cancel'; p: P; now: number }) => void;
   /** A hand user has no mouseover, so native `title` tooltips never fire.
@@ -978,8 +980,8 @@ function createOneHandPointer(doc: Document = document, opts: HandPointerOptions
     dwellAccrued = 0; dwellLastT = -1; dwellTarget = null; dwellProgress = 0;
   }
 
-  /** Target-locked dwell-click (opt-in fallback; the fist tap is the main
-   *  click). The ring fills while the current target stays locked and the
+  /** Target-locked dwell-click (opt-in fallback; the fist tap is this file's
+   *  backup click, the held right thumbs up the main press). The ring fills while the current target stays locked and the
    *  cursor is within HAND_FEEL.dwellAccruePx of its rect — outside that it
    *  PAUSES (never resets) — and clicks at HAND_FEEL.dwellMs. A confirm
    *  action (Approve / Reject / delete…) only fires on a direct hit, so

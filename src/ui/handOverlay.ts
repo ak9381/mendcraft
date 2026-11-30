@@ -1,7 +1,7 @@
 // Canvas overlay that draws every tracked hand over the viewport: a BOLD,
 // high-contrast skeleton (dark halo + bright stroke + joints) so it reads
-// on light paper and dark chrome. No persistent pinch-point dot — see
-// Akash's "that dot" note. Landmarks are
+// on light paper and dark chrome. No persistent pinch-point dot (a dot that
+// stays on screen reads as a cursor that is not there). Landmarks are
 // smoothed with a One-Euro filter so a shaky hold doesn't jitter the line.
 // Behind ?debugHands=1 (or an explicit `debug` option) every joint and the
 // raw pinch point are drawn too, for diagnosing tracking quality.

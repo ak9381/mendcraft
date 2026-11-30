@@ -426,7 +426,7 @@ a.brand:hover { color: var(--accent); }
   background: rgba(245, 166, 35, 0.35);
 }
 
-/* No persistent cursor dot (see Akash's "that dot" note): over empty space
+/* No persistent cursor dot: over empty space
    it's only a very faint soft shadow; over a real target the target itself
    is highlighted (.hand-hover on a DOM control, setHovered on a canvas
    object) so the base circle goes fully transparent instead of drawing its
