@@ -4,7 +4,9 @@
 // pipeline (CanvasHandle.hands.onEvent, fed by handPointer.ts and
 // gestureControl.ts) — never by a timer:
 //   palm to point      — 'palmCursor' (the palm cursor is on screen, hands not locked)
-//   fist tap to click  — 'fistTap' on the highlighted practice button
+//   point and press    — the open palm highlights "Tap me", a held right
+//                        thumbs up presses it ('gesture' R:thumbsUp paired
+//                        with the button's click), as every button is pressed
 //   right thumbs up    — 'gesture' R:thumbsUp → Approve (LAPTOP_GESTURES), on a
 //                        review the tour opens from its prepared reply
 //   hold a fist, move  — 'boardMove' (a board dragged by a held fist)
@@ -27,7 +29,7 @@ export interface PracticeItem {
 
 export const PRACTICE_ITEMS: readonly PracticeItem[] = [
   { id: 'point', label: 'Palm to point', how: 'Show an open palm: the cursor follows it.', glyph: '✋' },
-  { id: 'click', label: 'Fist tap to click', how: 'Put the cursor on “Tap me”, close your hand and open it.', glyph: '✊' },
+  { id: 'click', label: 'Point and thumbs up to press', how: 'Open palm on “Tap me” until it lights up yellow, then hold a right thumbs up still for 2 s.', glyph: '👍' },
   { id: 'approve', label: 'Right thumbs up to approve', how: 'Hold a right thumbs up still for 2 s on the review.', glyph: '👍' },
   { id: 'drag', label: 'Hold a fist to move a board', how: 'Fist on a board, keep it closed and move.', glyph: '✊' },
   { id: 'zoom', label: 'Two fists to zoom', how: 'Both hands in fists, move them apart or together.', glyph: '✊✊' },
@@ -44,9 +46,9 @@ export const HANDS_TITLE = 'Use your hands';
 /** The tour's opening modal: two short lines. */
 export const HANDS_FIRST_TEXT = 'Drive this tour with your hands. The camera turns on only when you press the button.';
 export const HANDS_FIRST_PRIVACY = 'Hand tracking runs in your browser. No video leaves your computer.';
-export const HANDS_HOW = 'Hold a right thumbs up for the next step. Open your palm to move the cursor, then close your hand and open it again to press a button.';
+export const HANDS_HOW = 'Hold a right thumbs up for the next step. To press any other button, point at it with an open palm until it lights up yellow, then hold a right thumbs up.';
 /** The tour bar's line while hands are on: how to press its other buttons. */
-export const HANDS_BAR_HINT = 'Point with an open palm, then close and open your hand to press Show all boards or Try it live.';
+export const HANDS_BAR_HINT = 'Point at Show all boards or Try it live with an open palm until it lights up yellow, then hold a right thumbs up to press it.';
 
 export interface PracticeHands {
   isOn(): boolean;
@@ -82,7 +84,7 @@ export interface Practice {
   done(): ReadonlySet<PracticeItemId>;
 }
 
-/** A fist tap and the practice button's click this close together are one tap. */
+/** A right thumbs up press and the practice button's click this close together are one press. */
 const TAP_PAIR_MS = 800;
 
 export function createPractice(o: PracticeOptions): Practice {
@@ -99,7 +101,7 @@ export function createPractice(o: PracticeOptions): Practice {
   let weTurnedOn = false;
   let left = false;
   let reviewAsked = false;
-  let lastTap = -Infinity;
+  let lastThumb = -Infinity;
   let lastBtn = -Infinity;
   const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -154,7 +156,7 @@ export function createPractice(o: PracticeOptions): Practice {
       li.querySelector('.mc-practice-how')!.textContent = it.how;
       if (it.id === 'click') {
         const tap = button('mc-practice-tap', 'Tap me', true);
-        tap.addEventListener('click', () => { lastBtn = now(); if (lastBtn - lastTap <= TAP_PAIR_MS) tick('click'); });
+        tap.addEventListener('click', () => { lastBtn = now(); if (lastBtn - lastThumb <= TAP_PAIR_MS) tick('click'); });
         li.querySelector('.mc-practice-body')!.append(tap);
       }
       list.append(li);
@@ -201,14 +203,11 @@ export function createPractice(o: PracticeOptions): Practice {
         if (ev.cursors > 0 && !ev.locked) tick('point');
         break;
       }
-      case 'fistTap':
-        lastTap = now();
-        if (lastTap - lastBtn <= TAP_PAIR_MS) tick('click');
-        break;
       case 'boardMove': tick('drag'); break;
       case 'twoFistZoom': tick('zoom'); break;
       case 'gesture':
         if (ev.key === 'R:thumbsUp' && ev.label === 'Approve') tick('approve');
+        else if (ev.key === 'R:thumbsUp') { lastThumb = now(); if (lastThumb - lastBtn <= TAP_PAIR_MS) tick('click'); }
         break;
       default: break;
     }

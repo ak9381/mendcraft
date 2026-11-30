@@ -75,7 +75,10 @@ export function createScrollDriver(opts: ScrollDriverOptions): ScrollDriver {
   readout.className = 'mc-level-readout';
   readout.hidden = true;
   layer.append(hint, readout);
-  root.append(layer);
+  // On <body>, not the canvas root: the root is position: fixed (its own
+  // stacking context), so a layer inside it always drew under the tour's
+  // popups and panel. Its z-index (canvas.css) puts it on top of them.
+  (doc?.body ?? root).append(layer);
   const badges: HTMLElement[] = [];
   let badgeTimer: ReturnType<typeof setInterval> | null = null;
 

@@ -26,6 +26,10 @@ export interface GestureBinding {
   /** Contextual buttons that take this gesture while they are VISIBLE (the
    *  floor plan's hand action bar: Remove, Rotate). A review still wins. */
   when?: readonly { selector: string; label: string; unless?: string }[];
+  /** A palm-highlighted control matching this is pressed BEFORE the `when`
+   *  buttons (approveOrPress): the judges tour's own buttons, so pointing at
+   *  Show all boards and holding a right thumbs up presses it, not Next. */
+  highlightFirst?: string;
 }
 
 /** The floor plan's hand action bar (planHandSurface.ts). */
@@ -35,6 +39,8 @@ const PLAN_ROTATE = { selector: '.mc-plan-hand-on .mc-plan-rotate', label: 'Rota
 /** The judges tour with hands on (tour.ts): with no review open, R thumbs up
  *  presses the tour's Next step (not in its hand practice, not at its end). */
 export const TOUR_NEXT = { selector: '.mc-tour.is-hands:not(.is-practice):not(.is-guide):not(.is-ended) .mc-tour-next', label: 'Next step' } as const;
+/** The tour's buttons a highlight + right thumbs up presses ahead of Next. */
+export const TOUR_HIGHLIGHT_FIRST = '.mc-tour-all, .mc-tour-monitor, .mc-tour-live, .mc-tour-restart, .mc-tour-end-restart, .mc-tour-monpop-open, .mc-tour-monpop-later, .mc-guide-tap';
 /** The tour's hand warm up (tourGuide.ts): R thumbs up presses its thumbs up
  *  target, both peace its Register button (which runs the real scan). */
 export const TOUR_GUIDE_THUMB = { selector: '.mc-guide:not([hidden]) .mc-guide-thumb', label: 'Next step' } as const;
@@ -50,7 +56,7 @@ const chip = (n: number) => `.mc-next > button.mc-next-chip:nth-of-type(${n})`;
 
 /** Laptop / tablet canvas. */
 export const LAPTOP_GESTURES: readonly GestureBinding[] = [
-  { key: 'R:thumbsUp', label: 'Approve', targets: ['.mc-review-approve', '.mc-proposal-keep'], context: 'approveOrPress', when: [TOUR_NEXT, TOUR_GUIDE_THUMB] },
+  { key: 'R:thumbsUp', label: 'Approve', targets: ['.mc-review-approve', '.mc-proposal-keep'], context: 'approveOrPress', when: [TOUR_NEXT, TOUR_GUIDE_THUMB], highlightFirst: TOUR_HIGHLIGHT_FIRST },
   { key: 'R:thumbsDown', label: 'Reject', targets: ['.mc-review-reject', '.mc-proposal-drop'], context: 'declineOrClose', when: [PLAN_REMOVE] },
   { key: 'R:one', label: 'Next step 1', targets: [chip(1)] },
   { key: 'R:peace', label: 'Next step 2', targets: [chip(2)] },
@@ -122,6 +128,10 @@ export function resolveGesture<E>(binding: GestureBinding, env: GestureEnv<E>): 
     // on screen it would otherwise close.
     const c = binding.context === 'declineOrClose' ? env.closer() : null;
     if (c) return { kind: 'click', el: c, label: 'Close' };
+    if (binding.context === 'approveOrPress' && binding.highlightFirst) {
+      const h = env.highlighted();
+      if (h && matchesSel(h, binding.highlightFirst)) return { kind: 'click', el: h, label: 'Press' };
+    }
     for (const w of binding.when ?? []) {
       const el = env.visible(w.selector);
       if (el) return { kind: 'click', el, label: w.label };
@@ -142,6 +152,10 @@ export function resolveGesture<E>(binding: GestureBinding, env: GestureEnv<E>): 
     if (el) return { kind: 'click', el, label };
   }
   return { kind: 'none', label, why: `${label} isn't on screen right now.` };
+}
+
+function matchesSel(el: unknown, sel: string): boolean {
+  try { return !!(el as { matches?(s: string): boolean }).matches?.(sel); } catch { return false; }
 }
 
 /** Selectors, in priority order, for "close what's open" (R thumbs down). */

@@ -325,7 +325,10 @@ export function createPalmHighlight(opts: PalmHighlightOptions): HighlightHook &
   rowEl.className = 'mc-highlight-row';
   rowEl.hidden = true;
   layer.append(rowEl, ring, label);
-  root.append(layer);
+  // On <body>, not the canvas root: the root is position: fixed (its own
+  // stacking context), so a layer inside it always drew under the tour's
+  // popups and panel. Its z-index (canvas.css) puts it on top of them.
+  (doc?.body ?? root).append(layer);
   const hint = handIconSvg('thumbsUp');
 
   function refreshTargets(now: number, force = false): void {

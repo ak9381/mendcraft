@@ -170,7 +170,10 @@ export function createGestureControl(opts: GestureControlOptions): GestureContro
   hud.hidden = true;
   hud.innerHTML = '<span class="mc-gesture-hud-icon"></span><span class="mc-gesture-hud-text"></span><span class="mc-gesture-hud-bar"><span></span></span>';
   layer.append(hud);
-  root.append(layer);
+  // On <body>, not the canvas root: the root is position: fixed (its own
+  // stacking context), so a layer inside it always drew under the tour's
+  // popups and panel. Its z-index (canvas.css) puts it on top of them.
+  (doc?.body ?? root).append(layer);
   const badges = new Map<GestureKey, HTMLElement>();
   /** The L / R / L+R tags: separate from the hand, at the button's top-left. */
   const tags = new Map<GestureKey, HTMLElement>();

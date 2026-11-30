@@ -67,7 +67,7 @@ describe('the practice step', () => {
     expect(f.set).toHaveBeenCalledWith(true);
     expect(f.isOn()).toBe(true);
     expect([...document.querySelectorAll<HTMLElement>('.mc-practice-item')].map((li) => li.dataset.item)).toEqual(['point', 'click', 'approve', 'drag', 'zoom']);
-    expect(PRACTICE_ITEMS.map((i) => i.label)).toEqual(['Palm to point', 'Fist tap to click', 'Right thumbs up to approve', 'Hold a fist to move a board', 'Two fists to zoom']);
+    expect(PRACTICE_ITEMS.map((i) => i.label)).toEqual(['Palm to point', 'Point and thumbs up to press', 'Right thumbs up to approve', 'Hold a fist to move a board', 'Two fists to zoom']);
     // Point: a palm cursor while the hands are locked (not facing) does not count, and says why.
     f.emit({ kind: 'palmCursor', cursors: 1, locked: true });
     expect(ticked()).toEqual([]);
@@ -76,20 +76,23 @@ describe('the practice step', () => {
     f.emit({ kind: 'palmCursor', cursors: 1, locked: false });
     expect(ticked()).toEqual(['point']);
     expect(q('.mc-practice-look')?.hidden).toBe(true);
-    // Click: a fist tap somewhere else, or a mouse click on "Tap me", does not count …
-    f.emit({ kind: 'fistTap', target: 'Tools' });
+    // Press: a fist tap, a thumbs up that pressed something else, or a mouse
+    // click on "Tap me" does not count …
+    f.emit({ kind: 'fistTap', target: 'Tap me' });
+    f.emit({ kind: 'gesture', key: 'R:thumbsUp', label: 'Press Tools' });
     await new Promise((r) => setTimeout(r, 900));
     q<HTMLButtonElement>('.mc-practice-tap')!.click();
     expect(ticked()).toEqual(['point']);
     await new Promise((r) => setTimeout(r, 900));
-    // … a fist tap that clicks "Tap me" does.
-    f.emit({ kind: 'fistTap', target: 'Tap me' });
+    // … the right thumbs up pressing the highlighted "Tap me" does (its click, then the gesture event).
     q<HTMLButtonElement>('.mc-practice-tap')!.click();
+    f.emit({ kind: 'gesture', key: 'R:thumbsUp', label: 'Press Tap me' });
     expect(ticked()).toEqual(['point', 'click']);
     // Point + click done: the tour opens the prepared review for the thumbs up.
     expect(openReview).toHaveBeenCalledOnce();
     expect(q('.mc-practice-note')?.hidden).toBe(false);
     // A right thumbs up that only pressed a highlighted button is not the approve.
+    await new Promise((r) => setTimeout(r, 900));
     f.emit({ kind: 'gesture', key: 'R:thumbsUp', label: 'Press' });
     f.emit({ kind: 'gesture', key: 'L:thumbsUp', label: 'Save' });
     expect(ticked()).toEqual(['point', 'click']);
@@ -214,8 +217,8 @@ describe('the practice in the tour player', () => {
     q<HTMLButtonElement>('.mc-practice-on')!.click();
     await vi.waitFor(() => expect(q('.mc-practice-list')).toBeTruthy());
     f.emit({ kind: 'palmCursor', cursors: 1, locked: false });
-    f.emit({ kind: 'fistTap', target: 'Tap me' });
     q<HTMLButtonElement>('.mc-practice-tap')!.click();
+    f.emit({ kind: 'gesture', key: 'R:thumbsUp', label: 'Press Tap me' });
     await vi.waitFor(() => expect(asked).toEqual([PRACTICE_REVIEW_ASK]));
     f.emit({ kind: 'gesture', key: 'R:thumbsUp', label: 'Approve' });
     f.emit({ kind: 'boardMove', frameId: 'f1' });
@@ -411,19 +414,16 @@ describe('hands first: the tour opens on the hands setup card', () => {
   /** Every warm up step, by what the real pipeline would report. */
   async function passGuide(f: ReturnType<typeof regHands>): Promise<void> {
     const at = (id: string) => vi.waitFor(() => expect(q('.mc-guide')?.dataset.step).toBe(id));
-    await at('hands');
-    for (let i = 0; i < 5; i++) f.emit({ kind: 'palmCursor', cursors: 2, locked: false, hands: 2 });
     await at('register');
     f.emit({ kind: 'gesture', key: '2:peace', label: 'Register' });
     await vi.waitFor(() => expect(f.register).toHaveBeenCalled());
     f.scanDone(true);
     await at('point');
+    q('.mc-guide-tap')!.classList.add('hand-hover'); // the cursor is on Tap me
     f.emit({ kind: 'palmCursor', cursors: 1, locked: false, hands: 1 });
-    await at('click');
-    f.emit({ kind: 'fistTap', target: 'Tap me' });
+    await at('press');
     q<HTMLButtonElement>('.mc-guide-tap')!.click();
-    await at('thumb');
-    f.emit({ kind: 'gesture', key: 'R:thumbsUp', label: 'Next step' });
+    f.emit({ kind: 'gesture', key: 'R:thumbsUp', label: 'Press Tap me' });
     await at('drag');
     f.emit({ kind: 'boardMove', frameId: 'practice' });
     await at('zoom');
@@ -434,6 +434,8 @@ describe('hands first: the tour opens on the hands setup card', () => {
   }
   async function skipGuide(): Promise<void> {
     for (const st of GUIDE_STEPS) {
+      // Already registered: the Register step ticks by itself and moves on.
+      if (st.id === 'register') { await vi.waitFor(() => expect(['register', 'point']).toContain(q('.mc-guide')?.dataset.step)); if (q('.mc-guide')?.dataset.step === 'point') continue; }
       await vi.waitFor(() => expect(q('.mc-guide')?.dataset.step).toBe(st.id));
       if (st.id === 'ready') q<HTMLButtonElement>('.mc-guide-start')!.click();
       else if (!q('.mc-guide')!.classList.contains('is-seen')) q<HTMLButtonElement>('.mc-guide-skip')!.click();
@@ -477,7 +479,7 @@ describe('hands first: the tour opens on the hands setup card', () => {
     const p = createTourPlayer({ root, steps: three(log), badge: 'b', paired: () => true, sleep: tick, hands: f.hands, handsFirst: true });
     const run = p.start();
     q<HTMLButtonElement>('.mc-hands-consent .mc-practice-on')!.click();
-    await vi.waitFor(() => expect(q('.mc-guide')?.dataset.step).toBe('hands'));
+    await vi.waitFor(() => expect(q('.mc-guide')?.dataset.step).toBe('register'));
     expect(f.isOn()).toBe(true);
     expect(q('.mc-tour')!.classList.contains('is-guide')).toBe(true);
     expect(document.querySelector(TOUR_NEXT.selector)).toBeNull(); // the thumbs up is the guide's, not the bar's

@@ -23,7 +23,7 @@ Each result is a proposal on one review card; nothing changes until she
 presses Approve. Approved results are stored on the device as data, apart from
 the code, and re-checked on every load.
 
-**Accessibility:** palm to point, fist to click, hover to click, voice or
+**Accessibility:** palm to point, thumbs up to press, hover to click, voice or
 typing, read aloud, her language, an owner lock so only her registered hands
 control it, and a pause when she looks away.
 

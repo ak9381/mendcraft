@@ -50,11 +50,12 @@ Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 1
    large **Use your hands** card over the canvas: press **Turn on camera**
    (the camera starts only on that button; hand tracking stays in your
    browser). A short hand warm up follows, one large popup per gesture, each
-   moving on only when the real hand pipeline sees it: both hands up, both
-   hands peace to register (the canvas's own Register scan: face, left hand,
-   right hand), open palm to move the cursor, close and open your hand to
-   click, a right thumbs up, a fist to move a practice board, two fists to
-   zoom. Each popup has a small **Skip this step** link. Looking away pauses
+   moving on only when the real hand pipeline sees it, each looping a short
+   clip of my own hands from our shoot: raise both hands and make a peace
+   sign to register (the canvas's own Register scan: face, left hand, right
+   hand), open your palm and point (the cursor follows your hand onto Tap me,
+   which lights up yellow), hold a right thumbs up to press what's highlighted,
+   a fist on a practice board to move it, two fists apart to zoom. Each popup has a small **Skip this step** link. Looking away pauses
    the hands and the popup says so. Then "You're ready. Thumbs up to start the
    tour." Every step of the walkthrough waits for a right thumbs up, shown in a
    large "Thumbs up for the next step" popup (with a Next step button); while
@@ -289,7 +290,8 @@ middle of a turn, the canvas hands the redacted prompt to Gemini and says so.
   Kannada; "undo" goes back
   ([src/canvas/languagePack.ts](src/canvas/languagePack.ts)). Model prompts and
   replies stay in English.
-- **Hands** (More → Hands, camera on). Palm to point, fist to click, hold a fist
+- **Hands** (More → Hands, camera on). Open palm to point and highlight a
+  button, hold a right thumbs up to press it (a quick fist tap also clicks), hold a fist
   to move a board, two fists to zoom. Right thumbs up approves a review, right
   thumbs down rejects it, left thumbs down is undo. The full
   table is in [src/canvas/gestureBindings.ts](src/canvas/gestureBindings.ts).

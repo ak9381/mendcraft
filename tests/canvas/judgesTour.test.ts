@@ -323,9 +323,10 @@ describe('the Real room card: our footage beside the simulated steps', () => {
       expect(head.indexOf('moov'), `${id} faststart`).toBeGreaterThan(-1);
       expect(head.indexOf('moov'), `${id} faststart`).toBeLessThan(head.indexOf('mdat') === -1 ? Infinity : head.indexOf('mdat'));
     }
-    // Nothing else in the folder ships.
+    // Nothing else in the folder ships (warmup/: the hand warm up's clips, tourGuide.test.ts).
     const ids = [...Object.keys(REAL_ROOM_CLIPS), ...REAL_MONITOR_CLIPS.map((c) => c.id)];
-    expect(files.sort()).toEqual(ids.flatMap((id) => [`${id}.jpg`, `${id}.mp4`, `${id}.webm`]).sort());
+    expect(files.sort()).toEqual([...ids.flatMap((id) => [`${id}.jpg`, `${id}.mp4`, `${id}.webm`]), 'warmup'].sort());
+    expect(readdirSync('public/tour/warmup').sort()).toEqual(['drag', 'point', 'press', 'register', 'zoom'].flatMap((id) => [`${id}.jpg`, `${id}.mp4`, `${id}.webm`]).sort());
     const csp = JSON.stringify(JSON.parse(readFileSync('firebase.json', 'utf8')));
     expect(csp).toMatch(/media-src 'self'/);
   });
