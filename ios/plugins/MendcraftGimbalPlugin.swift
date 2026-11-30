@@ -19,9 +19,10 @@
 // release() restores `wanted` too. When the app backgrounds, system tracking
 // is turned back on (the stand behaves normally for other apps).
 //
-// UNVERIFIED: whether DockKit system tracking sees frames from the WKWebView
-// getUserMedia camera (WebKit captures out of process). Because of that there
-// is an OPT-IN camera keep-alive (`keepAlive: true` on setSystemTrackingEnabled):
+// DockKit system tracking does follow the WKWebView getUserMedia camera
+// (WebKit captures out of process; seen live, see hands above). With no
+// camera running it may have nothing to track, so there is an OPT-IN camera
+// keep-alive (`keepAlive: true` on setSystemTrackingEnabled):
 // a minimal front-camera AVCaptureSession with no preview, no recording and no
 // frame processing, so the app itself has a capture session DockKit can use.
 // It is stopped on hold / hands / release-to-off / background. Test both ways.

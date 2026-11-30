@@ -10,13 +10,15 @@ is tracked elsewhere and copied in:
   strings (camera, microphone incl. the pairing chime, speech recognition,
   local network / Bonjour, the scene manifest).
 
-The iPhone experience ships two ways:
+An iPhone can use Mendcraft two ways:
 
-1. **PWA (no Mac needed).** Open the deployed site in iPhone Safari, go to
-   `/phone`, then **Share → Add to Home Screen** for a standalone lamp & music
-   remote.
+1. **Browser (no Mac needed).** Open https://mendcraft.web.app in iPhone
+   Safari: a narrow screen gets the phone layout of the canvas with a **Join
+   laptop** button. (`/phone` also opens the canvas; the old lamp & music
+   remote there only mounts behind the `remote` flag.)
 2. **Native app (needs a Mac with Xcode + CocoaPods).** A Capacitor shell
-   around the same `dist/` bundle.
+   around the same `dist/` bundle. It is built from this repo and not on the
+   App Store or TestFlight.
 
 ## Build the native app (after a fresh clone)
 
@@ -64,9 +66,8 @@ of Info.plist or the project out of git.
 ## iOS limits (by design)
 
 - **No Instagram / WhatsApp automation.** iOS has no equivalent of Android's
-  AccessibilityService; the feed-scroll + WhatsApp-draft assist is Android-only.
-  The iOS app is the full Mendcraft app (setup, gestures, Add a device,
-  gimbal, lamp, music); the compact remote stays at /phone.
+  AccessibilityService. The iOS app opens the same canvas as the web app,
+  plus the native gimbal, LAN, Apple on-device model and Spotify plugins.
 - **Spotify** playback needs a Premium account and a Client ID. Sign-in is
   Authorization Code with PKCE in the *web* app
   (`https://mendcraft.web.app/spotify`). The Capacitor webview cannot return
@@ -87,15 +88,20 @@ the Xcode details, including Apple on-device AI.
   `com.apple.developer.networking.multicast` entitlement (Apple must approve it)
   for the broadcast.
 - `MendcraftGimbalPlugin.swift` — **optional** DockKit aiming (Insta360 Flow 2
-  Pro). System face tracking is turned **off** on launch, on resume
-  (`didBecomeActive`), when a stand docks, and from `viewDidAppear`. Manual
-  pan/tilt with `setOrientation(relative:)`. iOS 18+, behind
+  Pro). The web layer picks face, hands or hold; the plugin no longer forces
+  system face tracking off on launch, resume or dock, and re-applies the web
+  layer's last choice on resume. Manual pan/tilt with
+  `setOrientation(relative:)`. iOS 18+, behind
   `#if canImport(DockKit)`; reports `available:false` otherwise. Nothing in
   the flow requires it. "Follow my hands" runs a native front-camera Vision
   hand tracker that drives `DockAccessory.track()` (the WebView camera is off
   meanwhile); in Add a device she can point or nudge and then it holds the frame.
-- `MendcraftViewController.swift` — registers the plugins and re-asserts
-  system tracking off on appear.
+- `MendcraftViewController.swift` — registers the plugins (LAN, gimbal, Apple
+  on-device AI, Spotify) with `registerPluginInstance`.
+- `MendcraftSpotifyPlugin.swift` — plays Spotify on the iPhone through
+  Spotify's App Remote; the laptop's speaker presses reach it over the relay.
+  Setup: `ios-src/plugins/SPOTIFY-SETUP.md`.
+- `SceneDelegate.swift` — roots the window in `MendcraftViewController`.
 - `MendcraftAppleAIPlugin.swift` — on-device Apple Foundation Models
   (Apple Intelligence) for Quick draft, small edits, intent and redaction.
   iOS 26+, behind `#if canImport(FoundationModels)`; reports

@@ -1,13 +1,14 @@
 # Mendcraft iOS sources (`ios-src/`)
 
-These Swift files were written on Linux. `MendcraftGimbalPlugin.swift` has
-since been compile-checked with Xcode (generic iOS, no signing) but **not run
-on a device with the stand**. After you generate the Capacitor iOS project on a Mac,
-copy them into the App target.
+These Swift files are the iPhone app's native side. They were built with
+Xcode and run on the builder's iPhone (with an Insta360 Flow 2 Pro DockKit
+stand) in the 28 and 29 Nov 2026 shoot. `npm run ios:setup` copies them into
+the generated Capacitor project's App target (see `ios/README.md`); the manual
+steps are below.
 
 ## Copy into `ios/App/App`
 
-From the `app/` directory, after `npx cap add ios` (or on a later `npx cap sync ios`):
+From the repo root, after `npx cap add ios` (or on a later `npx cap sync ios`):
 
 ```sh
 cp ios-src/*.swift ios/App/App/ && grep -c requestSystemTrackingOff ios/App/App/*.swift
@@ -77,12 +78,14 @@ other apps); coming back re-applies the web layer's choice.
 `enabled` read back from DockKit — the status line only claims following when
 that is true, and shows the native error text otherwise.
 
-**UNVERIFIED — DockKit tracking with the WKWebView camera.** DockKit system
-tracking works from an app's camera capture session. Mendcraft's camera is the
-WebView's `getUserMedia`, which WebKit runs out of process, and the iPhone
-canvas does not open a camera at all unless a feature asks for one. So face
-tracking may do nothing until some camera is running. The status line says
-"DockKit tracking on — needs a camera app/camera running" for that reason.
+**DockKit tracking with the WKWebView camera.** DockKit system tracking works
+from a camera capture session. Mendcraft's camera is the WebView's
+`getUserMedia`, which WebKit runs out of process, and the iPhone canvas does
+not open a camera at all unless a feature asks for one. Seen live: while the
+WebView camera runs, system tracking follows it (that is why hands mode turns
+the WebView camera off first). With no camera running, face tracking may do
+nothing, so the status line says "DockKit tracking on — needs a camera
+app/camera running".
 
 **Opt-in camera keep-alive (test option, off by default).** Passing
 `keepAlive: true` with `enabled: true` starts a minimal front-camera
@@ -90,8 +93,7 @@ tracking may do nothing until some camera is running. The status line says
 processing (a video-data output with no delegate). It stops on hold / hands /
 background. Turn it on with `?gimbalKeepAlive=1` on the canvas URL, or by
 saying "keep alive on" (and "keep alive off"). It may interrupt a WebView
-camera that is already running — check that in the on-device test
-(docs/TEST-CHECKLIST.md, section G). Uses the existing
+camera that is already running, so check that on the device. Uses the existing
 `NSCameraUsageDescription`.
 
 Room scan by gimbal is **not** implemented on live runs (the app says so);
@@ -103,13 +105,14 @@ or a "follow my hands" / point request is active — docking alone never opens
 the camera, and tapping Track while it runs turns it off. It feeds
 the gimbal's hands mode and point-to-connect (the photo is cut from the same
 stream), never the UI. Hand **control** (Hands pill) is separate, off by
-default, and facing-gated. Both are untested on the device.
+default, and facing-gated. Point to connect ran on the iPhone in the 28 Nov
+shoot; hand control on the phone has not been checked on the device.
 
 ## Apple on-device AI (`MendcraftAppleAIPlugin.swift`)
 
 The iOS app uses Apple’s on-device Foundation Models (Apple Intelligence)
 for the same Quick jobs Nano does on the web: a draft board, small
-pinch-and-say edits, intent parsing, and redaction. Cloud Gemini still
+edits, intent parsing, and redaction. Cloud Gemini still
 runs in the web layer through Firebase AI Logic. The badge reads
 **Apple · on device** when that path answers; otherwise it falls back
 exactly as today (Gemini · cloud, or Rules, and Deep queues offline).
@@ -120,23 +123,25 @@ firebase-ios-sdk 13.2.0 (16 Nov 2026). Do **not** add the Firebase AI
 Logic or App Check iOS SDKs for this — no extra CocoaPods or Swift
 packages, and no Firebase console / App Check / billing changes.
 
-**These Swift files have not been compiled or run.** There is no Mac or
-Xcode on the Linux build box. Verify on your iPhone before treating the
-badge as proven.
+This ran on the builder's iPhone in the 28 and 29 Nov 2026 shoot, where the
+app showed the model as ready (**Apple · on device**). Check it on your own
+iPhone before relying on it.
 
-### Build and run on your M2 Mac
+### Build and run on a Mac
 
 You need Xcode 26 (or newer), iOS 26 or later on the phone, and an
 iPhone 15 Pro or newer with Apple Intelligence. The Simulator often
 does not include the on-device model — run on the device.
 
 1. On `main`: `npm install` then `npm run build`.
-2. If the Xcode project is not there yet: `npx cap add ios`. Then `npx cap sync ios`.
-3. Copy the four Swift files above into `ios/App/App/` and add them to the App target. Set the Main storyboard’s view controller class to `MendcraftViewController` (module **App**).
+2. `npm run ios:setup` (creates the Xcode project if needed, copies every
+   `ios-src/*.swift` file into the App target, merges the Info.plist keys and
+   runs `npx cap sync ios`).
+3. Check that the root view controller is `MendcraftViewController` (module **App**; `ios-src/SceneDelegate.swift` sets it).
 4. In Xcode, pick your signing team. No extra pods or Swift packages are required for Apple Intelligence (`FoundationModels` is a system framework).
 5. On the iPhone: Settings → Apple Intelligence & Siri → turn Apple Intelligence on. Wait if it says the model is still downloading.
 6. Plug in the iPhone 15 Pro, pick it as the run destination, and Run.
-7. In the app, say a small Quick command (or pinch a tile and say a small edit). The badge / route line should read **Apple · on device**.
+7. In the app, say a small Quick command (for example a small edit to a board). The badge / route line should read **Apple · on device**.
 8. Turn on Airplane Mode and try Quick again — it should still answer on device. A Deep / cloud job should go on the Later list until you are back online.
 
 If the badge still says there is no on-device AI: confirm iOS 26+, Apple

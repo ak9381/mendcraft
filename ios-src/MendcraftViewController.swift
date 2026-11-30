@@ -1,4 +1,4 @@
-// Registers the local plugins with Capacitor (LAN, gimbal, Apple on-device AI). In Xcode, set the Main
+// Registers the local plugins with Capacitor (LAN, gimbal, Apple on-device AI, Spotify). In Xcode, set the Main
 // storyboard's view controller class to MendcraftViewController (module App).
 // DockKit system tracking is NOT forced off here any more: the web layer picks
 // face / hands / hold through MendcraftGimbal.setSystemTrackingEnabled.
