@@ -11,6 +11,7 @@
 // with createElement/textContent only so it runs under the suite's node-only
 // fake DOM.
 import './monitor.css';
+import { mountRealReplay, wantsReplay } from './realReplay';
 import {
   FEED_CHANNEL, isAiFeedMsg, isPhoneTagged, type AiFeedMsg, type FeedChannel, type FeedDevice, type FeedEngine,
 } from '../canvas/aiFeed';
@@ -917,6 +918,9 @@ export function parseDeviceParam(search: string): FeedDevice | null {
 if (typeof document !== 'undefined' && document.getElementById('monitor')) {
   let channel: FeedChannel | null = null;
   try { channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(FEED_CHANNEL) : null; } catch { channel = null; }
-  mountMonitor(document.getElementById('monitor')!, channel, { device: parseDeviceParam(location.search) });
+  const mon = mountMonitor(document.getElementById('monitor')!, channel, { device: parseDeviceParam(location.search) });
+  // The real run: screen recordings of this monitor from our shoot.
+  const replay = mountRealReplay(document, mon.el, mon.el.querySelector<HTMLElement>('.mon-top-right'));
+  if (wantsReplay(location.search)) replay.open();
 }
 

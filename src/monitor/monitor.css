@@ -340,3 +340,31 @@ html, body { margin: 0; height: 100%; background: var(--ink); color: var(--text)
 .mon-total-sim { font: 600 clamp(15px, 0.9vw, 18px)/1 var(--sans); color: var(--amber); margin-left: 0.6em; }
 .mon-total-sim[hidden] { display: none; }
 .mon-packet[data-sim="true"] .mon-packet-size { outline: 2px dashed rgba(var(--amber-rgb), 0.9); outline-offset: 3px; }
+
+/* "Replay the real run" (realReplay.ts): screen recordings of this monitor
+   from our shoot, in order, over the live view. */
+.mon-replay-btn { appearance: none; cursor: pointer; padding: 8px 14px; border-radius: 999px;
+  border: 1px solid rgba(var(--gemini-rgb), 0.5); background: rgba(var(--gemini-rgb), 0.14);
+  color: var(--text); font: 500 14px/1 var(--sans); min-height: 36px; }
+.mon-replay-btn:hover { background: rgba(var(--gemini-rgb), 0.24); }
+.mon-replay-btn:focus-visible, .mon-replay button:focus-visible { outline: 2px solid var(--gemini); outline-offset: 2px; }
+.mon-replay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px;
+  background: rgba(5, 6, 5, 0.82); backdrop-filter: blur(6px); }
+.mon-replay[hidden] { display: none; }
+.mon-replay-card { width: min(1280px, 100%, calc((100vh - 230px) * 16 / 9)); min-width: min(560px, 100%);
+  display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border-radius: 18px;
+  background: #121410; border: 1px solid var(--hair); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); }
+.mon-replay-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.mon-replay-title { margin: 0; font: 600 20px/1.25 var(--sans); }
+.mon-replay-sub { margin: 4px 0 0; color: var(--dim); font-size: 14px; }
+.mon-replay-label { margin: 0; align-self: flex-start; padding: 4px 10px; border-radius: 999px;
+  background: rgba(var(--gemini-rgb), 0.18); color: var(--gemini); font: 600 13px/1.2 var(--sans); }
+.mon-replay-media { border-radius: 10px; overflow: hidden; background: #000; }
+.mon-replay-video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.mon-replay-caption { margin: 0; font-size: 17px; line-height: 1.4; min-height: 2.8em; text-wrap: pretty; }
+.mon-replay-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.mon-replay-count { color: var(--dim); font: 500 14px/1 var(--mono); }
+.mon-replay button:not(.mon-replay-btn) { appearance: none; cursor: pointer; min-height: 40px; padding: 0 16px;
+  border-radius: 999px; border: 1px solid var(--hair); background: transparent; color: var(--text); font: 500 15px/1 var(--sans); }
+.mon-replay-next { background: rgba(var(--gemini-rgb), 0.2) !important; border-color: rgba(var(--gemini-rgb), 0.5) !important; }
+.mon-replay button:disabled { opacity: 0.35; cursor: default; }

@@ -10,7 +10,9 @@ open the real canvas. **Show all boards** skips ahead: it runs every step left
 at once and zooms out to show every board. **Open AI monitor** (tour bar, and
 a prompt at the first build step) opens the AI monitor in a new tab, where you
 watch Nano on the device and Gemini in the cloud work through each step, labelled
-"Prepared replies · demo".
+"Prepared replies · demo". To see the real thing, press **Replay the real run**
+on the AI monitor: six short screen recordings of it from our shoot, real models
+and real sends (the model steps of the tour show them too).
 
 **Hands first:** the tour opens on a large "Use your hands" card over the
 dimmed canvas. **Turn on camera** is the only thing that starts the camera;

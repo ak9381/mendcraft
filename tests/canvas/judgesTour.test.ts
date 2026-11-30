@@ -24,7 +24,8 @@ import { FEED_CHANNEL, isAiFeedMsg, type AiFeedMsg } from '../../src/canvas/aiFe
 import { createReplayEngines, fixtureDevices, REPLAY_ROUTE, WRITTEN_ROUTE } from '../../src/canvas/replayEngine';
 import { canvasBootFlags, JUDGES_TOUR_URL, LIVE_CANVAS_URL } from '../../src/canvas/bootFlags';
 import { createTourPlayer, loadTourReplies, MONITOR_BLOCKED, MONITOR_BUTTON, MONITOR_OPENED, MONITOR_POP_LINE, MONITOR_STEP, MONITOR_URL, MONITOR_WAIT, pacedEngines, TOUR_DEVICES, TOUR_END_LINE, TOUR_STEPS, tourAllRecorded, tourBadgeText, type TourStep } from '../../src/canvas/tour';
-import { createRealRoomCard, REAL_ROOM_CLIPS, REAL_ROOM_LABEL } from '../../src/canvas/tourRealRoom';
+import { createRealRoomCard, REAL_REPLAY_LINK, REAL_ROOM_CLIPS, REAL_ROOM_LABEL } from '../../src/canvas/tourRealRoom';
+import { REAL_MONITOR_CLIPS, REPLAY_URL } from '../../src/canvas/realMonitorClips';
 import { ENGINE_LABEL, makerLabel, PREPARED_REPLY_LABEL, setReplayPrepared } from '../../src/canvas/artifactsSheet';
 // @ts-expect-error — a plain .mjs shared with the e2e scripts
 import { JOURNEY_DEVICES } from '../../scripts/journey.lib.mjs';
@@ -293,7 +294,12 @@ describe('the Real room card: our footage beside the simulated steps', () => {
     expect(find(/^Two simulated phones join/)).toBe('phone-board');
     expect(find(/^Nothing changes until you approve/)).toBe('desk');
     expect(find(/^The speaker tile/)).toBeNull();
-    expect(find(/^“Draw the floor plan\.”/)).toBeNull();
+    // The model steps play the REAL AI monitor from the shoot.
+    expect(find(/^Ask for a dashboard/)).toBe('monitor-dashboard');
+    expect(find(/^“Draw the floor plan\.”/)).toBe('monitor-floorplan');
+    expect(find(/^“Add a study next to bedroom 2\.”/)).toBe('monitor-study');
+    expect(find(/^“Add Kannada\.”/)).toBe('monitor-kannada');
+    expect(find(/^“Make it 3D\.”/)).toBeNull();
   });
 
   it('every clip ships as a small silent MP4 + WebM with a still poster, same origin', () => {
@@ -304,8 +310,20 @@ describe('the Real room card: our footage beside the simulated steps', () => {
         expect(statSync(`public/tour/${id}.${ext}`).size, `${id}.${ext}`).toBeLessThanOrEqual(600 * 1024);
       }
     }
+    // The real AI monitor clips: 1280×720 screen recordings, up to 1.5 MB each.
+    for (const { id } of REAL_MONITOR_CLIPS) {
+      for (const ext of ['mp4', 'webm', 'jpg']) {
+        expect(files, `${id}.${ext}`).toContain(`${id}.${ext}`);
+        expect(statSync(`public/tour/${id}.${ext}`).size, `${id}.${ext}`).toBeLessThanOrEqual(1.5 * 1024 * 1024);
+      }
+      // MP4 with faststart: the moov box comes before the media data.
+      const head = readFileSync(`public/tour/${id}.mp4`).subarray(0, 64 * 1024).toString('latin1');
+      expect(head.indexOf('moov'), `${id} faststart`).toBeGreaterThan(-1);
+      expect(head.indexOf('moov'), `${id} faststart`).toBeLessThan(head.indexOf('mdat') === -1 ? Infinity : head.indexOf('mdat'));
+    }
     // Nothing else in the folder ships.
-    expect(files.sort()).toEqual(Object.keys(REAL_ROOM_CLIPS).flatMap((id) => [`${id}.jpg`, `${id}.mp4`, `${id}.webm`]).sort());
+    const ids = [...Object.keys(REAL_ROOM_CLIPS), ...REAL_MONITOR_CLIPS.map((c) => c.id)];
+    expect(files.sort()).toEqual(ids.flatMap((id) => [`${id}.jpg`, `${id}.mp4`, `${id}.webm`]).sort());
     const csp = JSON.stringify(JSON.parse(readFileSync('firebase.json', 'utf8')));
     expect(csp).toMatch(/media-src 'self'/);
   });
@@ -363,6 +381,42 @@ describe('the Real room card: our footage beside the simulated steps', () => {
     card.show('gimbal');
     expect(el.classList.contains('is-clear')).toBe(false);
     card.destroy();
+  });
+
+  it('a real AI monitor clip: honest label with its shoot day, wide card, and a link to the whole real run', () => {
+    const card = createRealRoomCard(document, { reducedMotion: () => false });
+    card.show('monitor-floorplan');
+    const el = document.querySelector<HTMLElement>('.mc-realroom')!;
+    expect(el.classList.contains('is-monitor')).toBe(true);
+    expect(el.querySelector('.mc-realroom-label')?.textContent).toBe('Real run · our AI monitor, 29 Nov');
+    expect(el.getAttribute('aria-label')).toBe('Real run · our AI monitor, 29 Nov');
+    expect(el.querySelector('.mc-realroom-caption')?.textContent).toMatch(/1\.5 KB prompt goes to Gemini/);
+    const v = el.querySelector('video')!;
+    expect([...v.querySelectorAll('source')].map((s) => s.getAttribute('src')))
+      .toEqual(['/tour/monitor-floorplan.webm', '/tour/monitor-floorplan.mp4']);
+    const a = el.querySelector<HTMLAnchorElement>('.mc-realroom-replay')!;
+    expect(a.hidden).toBe(false);
+    expect(a.textContent).toBe(REAL_REPLAY_LINK);
+    expect(a.getAttribute('href')).toBe(REPLAY_URL);
+    expect(a.getAttribute('target')).toBe('_blank');
+    // Back to a room clip: the room label, no link, normal width.
+    card.show('lamp');
+    expect(el.querySelector('.mc-realroom-label')?.textContent).toBe(REAL_ROOM_LABEL);
+    expect(el.classList.contains('is-monitor')).toBe(false);
+    expect(a.hidden).toBe(true);
+    card.destroy();
+  });
+
+  it('the real monitor clips: copy is plain (no dashes), dated to the shoot, and short', () => {
+    expect(REAL_MONITOR_CLIPS.map((c) => c.id)).toEqual(
+      ['monitor-board', 'monitor-photo', 'monitor-dashboard', 'monitor-floorplan', 'monitor-study', 'monitor-kannada']);
+    for (const c of REAL_MONITOR_CLIPS) {
+      expect(c.caption, c.id).not.toMatch(/[—–]| - /);
+      expect(['28 Nov', '29 Nov']).toContain(c.date);
+      expect(c.seconds).toBeGreaterThanOrEqual(4);
+      expect(c.seconds).toBeLessThanOrEqual(8);
+    }
+    expect(REAL_REPLAY_LINK).not.toMatch(/[—–]/);
   });
 
   it('reduced motion: the still poster, no video', () => {
@@ -486,8 +540,11 @@ describe('the whole tour on the real canvas', () => {
     expect(heads.length).toBeGreaterThan(0);
     for (const t of heads) expect(t).toMatch(/^Demo · prepared reply · /);
     expect(root.textContent).not.toContain('Replay · recorded reply');
-    // The Real room card came up beside its steps (1 phones, 3 approve, 4 lamp, 6 gimbal).
-    expect([...clips].sort()).toEqual(['0:phone-board', '2:desk', '3:lamp', '5:gimbal']);
+    // The Real room card came up beside its steps (1 phones, 3 approve, 4 lamp,
+    // 6 gimbal), and the real AI monitor beside the model steps (2 dashboard,
+    // 7 floor plan, 8 study, 10 Kannada).
+    expect([...clips].sort()).toEqual(['0:phone-board', '1:monitor-dashboard', '2:desk', '3:lamp', '5:gimbal',
+      '6:monitor-floorplan', '7:monitor-study', '9:monitor-kannada']);
     // (e) the end.
     expect(document.querySelector('.mc-tour-end-line')?.textContent).toBe(TOUR_END_LINE);
     fullRun = boardState(root, h);

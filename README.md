@@ -70,6 +70,11 @@ Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 1
    opens the AI monitor in a new tab: Nano on this device and Gemini in the
    cloud side by side, live as the tour runs, with what each request would
    send. It is labelled "Prepared replies · demo", because no model runs here.
+   At the dashboard, floor plan, study and Kannada steps the card plays the
+   **real** AI monitor instead: a screen recording from our shoot, labelled
+   "Real run · our AI monitor, 29 Nov", real models and real sends. **Replay
+   the real run** (top of the AI monitor, or the link under that card) plays
+   all six recordings in order with a caption each.
    **Try it live** at any point to open the real canvas.
 2. **Live app:** open **https://mendcraft.web.app** in desktop Chrome with
    Gemini Nano turned on (`chrome://flags`, "Gemma 4 for Built-in AI", then

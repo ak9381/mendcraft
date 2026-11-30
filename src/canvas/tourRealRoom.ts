@@ -3,8 +3,21 @@
 // of that moment from our own footage (28–29 Nov; public/tour/, faces, brand
 // names and logos cropped or blurred). Part of the tour chunk: the normal app
 // never loads it, and a clip is fetched only when its step comes up.
+// At the model steps the same card plays the REAL AI monitor instead (a screen
+// recording of /monitor.html from the shoot, realMonitorClips.ts), wider, with
+// its own label and a link to the whole replay.
 
-export type RealRoomClipId = 'desk' | 'lamp' | 'gimbal' | 'phone-board';
+import {
+  realMonitorClip, realMonitorLabel, realMonitorSrc, REAL_MONITOR_CLIPS, REAL_MONITOR_SIZE, REPLAY_URL,
+  type RealMonitorClipId,
+} from './realMonitorClips';
+
+export type RealRoomClipId = 'desk' | 'lamp' | 'gimbal' | 'phone-board' | RealMonitorClipId;
+
+const isMonitorClip = (id: RealRoomClipId): id is RealMonitorClipId => REAL_MONITOR_CLIPS.some((c) => c.id === id);
+
+/** The link under a real monitor clip: the whole real run, in the monitor tab. */
+export const REAL_REPLAY_LINK = 'Replay the whole real run';
 
 export const REAL_ROOM_LABEL = 'Real room · our footage, 28–29 Nov';
 
@@ -16,7 +29,7 @@ export interface RealRoomClip {
   height: number;
 }
 
-export const REAL_ROOM_CLIPS: Readonly<Record<RealRoomClipId, RealRoomClip>> = {
+export const REAL_ROOM_CLIPS: Readonly<Record<'desk' | 'lamp' | 'gimbal' | 'phone-board', RealRoomClip>> = {
   desk: { caption: 'The real desk: laptop, lit lamp, iPhone on its gimbal.', width: 480, height: 544 },
   lamp: { caption: 'The real lamp switching on from the dashboard.', width: 480, height: 632 },
   gimbal: { caption: 'The real iPhone on its gimbal turning with my hand (2 s apart).', width: 480, height: 744 },
@@ -24,7 +37,17 @@ export const REAL_ROOM_CLIPS: Readonly<Record<RealRoomClipId, RealRoomClip>> = {
 };
 
 /** Where the files are served (same origin, public/tour/). */
-export const realRoomSrc = (id: RealRoomClipId, ext: 'mp4' | 'webm' | 'jpg'): string => `/tour/${id}.${ext}`;
+export const realRoomSrc = (id: RealRoomClipId, ext: 'mp4' | 'webm' | 'jpg'): string =>
+  isMonitorClip(id) ? realMonitorSrc(id, ext) : `/tour/${id}.${ext}`;
+
+/** What the card shows for a clip: its label, caption and frame size. */
+export function realRoomInfo(id: RealRoomClipId): RealRoomClip & { label: string; monitor: boolean } {
+  if (isMonitorClip(id)) {
+    const c = realMonitorClip(id);
+    return { label: realMonitorLabel(c), caption: c.caption, ...REAL_MONITOR_SIZE, monitor: true };
+  }
+  return { label: REAL_ROOM_LABEL, ...REAL_ROOM_CLIPS[id], monitor: false };
+}
 
 export interface RealRoomCard {
   el: HTMLElement;
@@ -54,10 +77,14 @@ export function createRealRoomCard(doc: Document, o: RealRoomOptions = {}): Real
   el.className = 'mc-realroom';
   el.hidden = true;
   el.setAttribute('aria-label', REAL_ROOM_LABEL);
-  el.innerHTML = `<p class="mc-realroom-label"></p><div class="mc-realroom-media"></div><figcaption class="mc-realroom-caption"></figcaption>`;
-  el.querySelector('.mc-realroom-label')!.textContent = REAL_ROOM_LABEL;
+  el.innerHTML = `<p class="mc-realroom-label"></p><div class="mc-realroom-media"></div><figcaption class="mc-realroom-caption"></figcaption><a class="mc-realroom-replay" target="_blank" rel="noopener" hidden></a>`;
+  const label = el.querySelector<HTMLElement>('.mc-realroom-label')!;
+  label.textContent = REAL_ROOM_LABEL;
   const media = el.querySelector<HTMLElement>('.mc-realroom-media')!;
   const caption = el.querySelector<HTMLElement>('.mc-realroom-caption')!;
+  const replay = el.querySelector<HTMLAnchorElement>('.mc-realroom-replay')!;
+  replay.textContent = REAL_REPLAY_LINK;
+  replay.setAttribute('href', REPLAY_URL);
   doc.body.append(el);
   let current: RealRoomClipId | null = null;
   let paused = false;
@@ -87,8 +114,12 @@ export function createRealRoomCard(doc: Document, o: RealRoomOptions = {}): Real
       clear();
       current = id;
       if (!id) { el.hidden = true; return; }
-      const clip = REAL_ROOM_CLIPS[id];
+      const clip = realRoomInfo(id);
       caption.textContent = clip.caption;
+      label.textContent = clip.label;
+      el.setAttribute('aria-label', clip.label);
+      el.classList.toggle('is-monitor', clip.monitor);
+      replay.hidden = !clip.monitor;
       el.dataset.clip = id;
       if (reduced()) {
         const img = doc.createElement('img');

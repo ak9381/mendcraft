@@ -2243,6 +2243,16 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
   display: block; width: 100%; height: auto; max-height: min(240px, 32vh); object-fit: cover;
 }
 .mc-realroom-caption { margin: 0; color: #4A453D; text-wrap: pretty; }
+/* A real AI monitor clip (realMonitorClips.ts): a wide screen recording, so
+   the card widens to keep its text readable and shows it whole. */
+.mc-realroom.is-monitor { width: min(460px, calc(100vw - 32px)); }
+.mc-realroom.is-monitor .mc-realroom-label { background: #1D4ED8; }
+.mc-realroom.is-monitor .mc-realroom-media video, .mc-realroom.is-monitor .mc-realroom-media img {
+  max-height: none; aspect-ratio: 16 / 9; object-fit: contain;
+}
+.mc-realroom-replay { align-self: flex-start; color: #1D4ED8; font-weight: 600; text-decoration: underline;
+  text-underline-offset: 2px; min-height: 24px; display: inline-flex; align-items: center; }
+.mc-realroom-replay[hidden] { display: none; }
 /* No room beside the tour panel: the card stays out of the way. */
 @media (max-width: 640px), (max-height: 600px) { .mc-realroom { display: none; } }
 
