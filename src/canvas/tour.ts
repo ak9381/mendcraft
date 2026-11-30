@@ -206,6 +206,18 @@ export const NEXT_POP_LINE = 'Thumbs up for the next step';
 export const NEXT_POP_SUB = 'Hold a right thumbs up still, or press Next step.';
 export const APPROVE_POP_LINE = 'Thumbs up to approve';
 export const APPROVE_POP_SUB = 'Hold a right thumbs up still, or press Approve.';
+/** The AI monitor: Nano on this device and Gemini in the cloud, side by side,
+ *  fed live by this tab over a BroadcastChannel (aiFeed.ts). */
+export const MONITOR_URL = '/monitor.html';
+export const MONITOR_BUTTON = 'Open AI monitor';
+export const MONITOR_POP_LINE = 'Watch both models work: open the AI monitor';
+export const MONITOR_POP_SUB = 'Nano on this device, Gemini in the cloud, and what crosses between them. It opens in a new tab.';
+export const MONITOR_OPENED = 'The AI monitor opened in a new tab.';
+/** A hand press is not a real click to the browser, so it cannot open a tab. */
+export const MONITOR_WAIT = 'Your browser opens a new tab only on a real click. Click anywhere or press a key and the AI monitor opens.';
+export const MONITOR_BLOCKED = 'Your browser blocked the new tab. Allow pop ups for this site, then press Open AI monitor again.';
+/** The step that first asks a model (the dashboard): the monitor prompt shows here. */
+export const MONITOR_STEP = 1;
 /** The prepared review the hand practice opens for the thumbs up. */
 export const PRACTICE_REVIEW_ASK = 'Build me a dashboard to control all my devices';
 
@@ -249,6 +261,12 @@ export interface TourPlayerOptions {
   /** The first step starts at least this long after start() (the canvas
    *  settles); the setup card itself shows at once. */
   settleMs?: number;
+  /** Open the AI monitor tab (default: window.open on MONITOR_URL). Returns
+   *  the tab, or null when the browser blocked it. */
+  openMonitor?: () => unknown;
+  /** The press that asks for the monitor is a real one (the browser lets it
+   *  open a tab). Default: navigator.userActivation, true where unknown. */
+  userActive?: () => boolean;
 }
 
 export interface TourPlayer {
@@ -306,12 +324,14 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   el.innerHTML = `
     <div class="mc-tour-badge" title="This tour replays prepared model answers and simulated devices. Nothing is sent to a model and no real device moves."></div>
     <p class="mc-tour-caption" aria-live="polite"></p>
+    <p class="mc-tour-note" role="status" aria-live="polite" hidden></p>
     <p class="mc-tour-hint" hidden><span class="mc-tour-hint-glyph" aria-hidden="true">✋ ✊</span> <span class="mc-tour-hint-text"></span></p>
     <div class="mc-tour-controls">
       <button type="button" class="mc-btn mc-tour-pause">Pause</button>
       <button type="button" class="mc-btn mc-tour-next">Next step</button>
       <button type="button" class="mc-btn mc-tour-restart">Restart</button>
       <button type="button" class="mc-btn mc-tour-all">Show all boards</button>
+      <button type="button" class="mc-btn mc-tour-monitor">${MONITOR_BUTTON}</button>
       ${o.hands ? '<button type="button" class="mc-btn mc-tour-use-hands" aria-pressed="false">Use my hands</button>' : ''}
       ${o.hands ? '<button type="button" class="mc-btn mc-tour-hands">Try with your hands</button>' : ''}
       <a class="mc-btn primary mc-tour-live" href="${LIVE_CANVAS_URL}">Try it live</a>
@@ -334,6 +354,63 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   doc.body.append(pop);
   pop.querySelector('.mc-tour-pop-next')!.addEventListener('click', () => nextBtn.click());
   const realRoom = o.realRoom ?? createRealRoomCard(doc);
+
+  // ---- the AI monitor (a new tab) ----
+  const note = el.querySelector<HTMLElement>('.mc-tour-note')!;
+  const say = (t: string): void => { note.textContent = t; note.hidden = !t; };
+  /** The monitor prompt: big, at the first build step, until opened or waved off. */
+  const monPop = doc.createElement('div');
+  monPop.className = 'mc-tour-pop mc-tour-monpop is-top';
+  monPop.setAttribute('role', 'status');
+  monPop.dataset.handAlways = '';
+  monPop.hidden = true;
+  monPop.innerHTML = `<span class="mc-tour-pop-glyph mc-tour-monpop-glyph" aria-hidden="true">⇄</span><span class="mc-tour-pop-body"><span class="mc-tour-pop-line"></span><span class="mc-tour-pop-sub"></span></span><span class="mc-tour-monpop-actions"><button type="button" class="mc-btn primary mc-tour-monpop-open"></button><button type="button" class="mc-btn mc-tour-monpop-later">Not now</button></span>`;
+  monPop.querySelector('.mc-tour-pop-line')!.textContent = MONITOR_POP_LINE;
+  monPop.querySelector('.mc-tour-pop-sub')!.textContent = MONITOR_POP_SUB;
+  monPop.querySelector('.mc-tour-monpop-open')!.textContent = MONITOR_BUTTON;
+  doc.body.append(monPop);
+  /** Opened once, or waved off: the prompt does not come back. */
+  let monitorAsked = false;
+  /** A hand press asked for it: the next real click or key opens it. */
+  let monitorArmed = false;
+  /** The real input that opened the monitor (it does not also pause the tour). */
+  let monitorEvent: Event | null = null;
+  const userActive = o.userActive ?? ((): boolean => {
+    const ua = (doc.defaultView?.navigator as { userActivation?: { isActive?: boolean } } | undefined)?.userActivation;
+    return ua && typeof ua.isActive === 'boolean' ? ua.isActive : true;
+  });
+  const openTab = o.openMonitor ?? ((): unknown => doc.defaultView?.open(MONITOR_URL, 'mendcraft-monitor') ?? null);
+  function openMonitor(): void {
+    monitorAsked = true;
+    monPop.hidden = true;
+    if (!userActive()) { armMonitor(); return; }
+    let tab: unknown = null;
+    try { tab = openTab(); } catch { tab = null; }
+    say(tab ? MONITOR_OPENED : MONITOR_BLOCKED);
+  }
+  const onRealInput = (e: Event): void => {
+    if (!e.isTrusted || !monitorArmed) return;
+    if (e.type === 'keydown' && ['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes((e as KeyboardEvent).key)) return;
+    monitorArmed = false;
+    monitorEvent = e;
+    doc.removeEventListener('pointerdown', onRealInput, true);
+    doc.removeEventListener('keydown', onRealInput, true);
+    openMonitor();
+  };
+  function armMonitor(): void {
+    say(MONITOR_WAIT);
+    if (monitorArmed) return;
+    monitorArmed = true;
+    doc.addEventListener('pointerdown', onRealInput, true);
+    doc.addEventListener('keydown', onRealInput, true);
+  }
+  el.querySelector('.mc-tour-monitor')!.addEventListener('click', openMonitor);
+  monPop.querySelector('.mc-tour-monpop-open')!.addEventListener('click', openMonitor);
+  monPop.querySelector('.mc-tour-monpop-later')!.addEventListener('click', () => { monitorAsked = true; monPop.hidden = true; });
+  /** Shown from the first build step through its review; never during Show all boards. */
+  function showMonPop(i: number): void {
+    monPop.hidden = monitorAsked || done || showingAll || i < MONITOR_STEP || i > MONITOR_STEP + 1;
+  }
 
   function render(): void {
     pauseBtn.textContent = paused ? 'Play' : 'Pause';
@@ -368,7 +445,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
    *  the board in focus and the tour bar (it is compact either way). */
   function placePop(): void {
     pop.classList.remove('is-top');
-    if (typeof pop.getBoundingClientRect !== 'function') return;
+    if (!monPop.hidden || typeof pop.getBoundingClientRect !== 'function') return;
     const blocks = [
       o.root.querySelector<HTMLElement>('.mc-review-dialog:not([hidden])'),
       o.root.querySelector<HTMLElement>('.mc-frame.focused'),
@@ -470,7 +547,8 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   const userInput = (e: Event): void => {
     // In the practice her hands are the point: they never pause anything.
     if (done || practice) return;
-    if (el.contains(e.target as Node)) return;
+    if (e === monitorEvent) return;
+    if (el.contains(e.target as Node) || monPop.contains(e.target as Node)) return;
     setPaused(true);
   };
   o.root.addEventListener('pointerdown', userInput, true);
@@ -586,6 +664,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
     if (showingAll) return;
     showingAll = true;
     showPop(null);
+    monPop.hidden = true;
     // From the setup card: watch it all without the camera.
     if (setupDone && !o.hands?.isOn()) { handsCard?.close(); handsCard = null; }
     guide?.leave(); guide = null;
@@ -633,6 +712,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
 
   function end(finished = false): void {
     done = true;
+    monPop.hidden = true;
     // The tour is over: the camera it turned on goes off.
     void handsOff();
     realRoom.show(null);
@@ -681,6 +761,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
             : `Step ${i + 1} of ${steps.length} · ${steps[i]!.caption}`;
           // The hands card (camera off, Try again) sits where the clip would.
           realRoom.show(showingAll || handsCard ? null : steps[i]!.realRoom ?? null);
+          showMonPop(i);
           try { await steps[i]!.run(ctx); } catch (err) { o.onError?.(i, err); }
           // A paused tour stays on this step until Play (or Next).
           while (paused && !rush && !gone) await sleep(80);
@@ -721,6 +802,9 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
       void handsOff();
       setupDone?.();
       pop.remove();
+      monPop.remove();
+      doc.removeEventListener('pointerdown', onRealInput, true);
+      doc.removeEventListener('keydown', onRealInput, true);
       el.remove();
     },
   };

@@ -399,7 +399,9 @@ export function mountMonitor(root: HTMLElement, channel: FeedChannel | null, opt
   let simMode = false;
   /** Devices whose latest feed message was SIM-stamped. */
   const simDevices = new Set<string>();
-  const simBanner = make('div', 'mon-sim-banner', 'SIM · scripted run — no real model calls, nothing leaves this device');
+  const simBanner = make('div', 'mon-sim-banner', SIM_BANNER);
+  /** The laptop's latest message came from the judges tour (prepared replies). */
+  let demoMode = false;
   simBanner.setAttribute('role', 'status');
   simBanner.hidden = true;
   top.append(brand, tabs, right);
@@ -870,17 +872,25 @@ export function mountMonitor(root: HTMLElement, channel: FeedChannel | null, opt
     const dev = isPhoneTagged(m) ? String((m as { device?: unknown }).device) : 'laptop';
     if (m.sim) simDevices.add(dev); else simDevices.delete(dev);
     const nowSim = simDevices.size > 0;
+    // The judges tour: its turns are prepared replies, and the banner says so.
+    if (dev === 'laptop' && !!m.demo !== demoMode) {
+      demoMode = !!m.demo;
+      simBanner.textContent = demoMode ? DEMO_BANNER : SIM_BANNER;
+      wrap.setAttribute('data-demo', String(demoMode));
+      if (simMode) live.textContent = demoMode ? 'Demo' : 'SIM';
+    }
+    const simWord = demoMode ? 'Demo' : 'SIM';
     if (nowSim !== simMode) {
       simMode = nowSim;
       simBanner.hidden = !nowSim;
       wrap.setAttribute('data-sim', String(nowSim));
       live.setAttribute('data-sim', String(nowSim));
-      if (empty.hidden || nowSim) live.textContent = nowSim ? 'SIM' : 'Live';
+      if (empty.hidden || nowSim) live.textContent = nowSim ? simWord : 'Live';
     }
     if (!empty.hidden) {
       empty.hidden = true;
       wrap.setAttribute('data-idle', 'false');
-      live.textContent = simMode ? 'SIM' : 'Live';
+      live.textContent = simMode ? simWord : 'Live';
       live.setAttribute('data-live', 'true');
     }
     apply(m);
@@ -893,6 +903,12 @@ export function mountMonitor(root: HTMLElement, channel: FeedChannel | null, opt
 }
 
 /** `?device=laptop|iphone|android` → that tab, else null (laptop). */
+/** The banner over a scripted (?sim=1) canvas. */
+export const SIM_BANNER = 'SIM · scripted run — no real model calls, nothing leaves this device';
+/** The banner over the judges tour: what the monitor shows is real canvas
+ *  activity, but every answer is a prepared reply. */
+export const DEMO_BANNER = 'Prepared replies · demo. No model runs here and nothing leaves this browser. The sizes are what each request would send.';
+
 export function parseDeviceParam(search: string): FeedDevice | null {
   const v = /[?&]device=([a-z]+)/i.exec(search)?.[1]?.toLowerCase();
   return v === 'laptop' || v === 'iphone' || v === 'android' ? v : null;

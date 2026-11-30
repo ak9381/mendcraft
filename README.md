@@ -66,6 +66,10 @@ Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 1
    board is in view. The camera turns off when the tour ends, restarts or you
    leave. Without hands, the tour ends on the optional "Now try it with your
    hands" checklist.
+   **Open AI monitor** (in the tour bar, and offered at the first build step)
+   opens the AI monitor in a new tab: Nano on this device and Gemini in the
+   cloud side by side, live as the tour runs, with what each request would
+   send. It is labelled "Prepared replies · demo", because no model runs here.
    **Try it live** at any point to open the real canvas.
 2. **Live app:** open **https://mendcraft.web.app** in desktop Chrome with
    Gemini Nano turned on (`chrome://flags`, "Gemma 4 for Built-in AI", then

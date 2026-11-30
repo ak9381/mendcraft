@@ -20,9 +20,10 @@ vi.mock('../../src/plan/extrude3d', async (orig) => {
 });
 
 import { mountCanvas, type CanvasHandle } from '../../src/canvas/canvasApp';
+import { FEED_CHANNEL, isAiFeedMsg, type AiFeedMsg } from '../../src/canvas/aiFeed';
 import { createReplayEngines, fixtureDevices, REPLAY_ROUTE, WRITTEN_ROUTE } from '../../src/canvas/replayEngine';
 import { canvasBootFlags, JUDGES_TOUR_URL, LIVE_CANVAS_URL } from '../../src/canvas/bootFlags';
-import { createTourPlayer, loadTourReplies, pacedEngines, TOUR_DEVICES, TOUR_END_LINE, TOUR_STEPS, tourAllRecorded, tourBadgeText, type TourStep } from '../../src/canvas/tour';
+import { createTourPlayer, loadTourReplies, MONITOR_BLOCKED, MONITOR_BUTTON, MONITOR_OPENED, MONITOR_POP_LINE, MONITOR_STEP, MONITOR_URL, MONITOR_WAIT, pacedEngines, TOUR_DEVICES, TOUR_END_LINE, TOUR_STEPS, tourAllRecorded, tourBadgeText, type TourStep } from '../../src/canvas/tour';
 import { createRealRoomCard, REAL_ROOM_CLIPS, REAL_ROOM_LABEL } from '../../src/canvas/tourRealRoom';
 import { ENGINE_LABEL, makerLabel, PREPARED_REPLY_LABEL, setReplayPrepared } from '../../src/canvas/artifactsSheet';
 // @ts-expect-error — a plain .mjs shared with the e2e scripts
@@ -215,6 +216,69 @@ describe('the player: Pause, Play, Next, Restart, her click', () => {
     p.play();
     pauseBtn.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(p.isPaused()).toBe(false);
+  });});
+
+describe('the AI monitor: a new tab beside the tour', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+  const steps = (n: number, log: number[]): TourStep[] => Array.from({ length: n }, (_, i) => ({ caption: `s${i}`, async run(c: TourCtxLike) { log.push(i); await c.hold(200); } }));
+  type TourCtxLike = Parameters<TourStep['run']>[0];
+
+  it('the tour bar has Open AI monitor; a real click opens /monitor.html in a new tab and says so', () => {
+    const root = document.createElement('div'); document.body.append(root);
+    const opened = vi.fn(() => ({}));
+    createTourPlayer({ root, steps: [], badge: 'b', paired: () => true, sleep: tick, openMonitor: opened, userActive: () => true });
+    const btn = document.querySelector<HTMLButtonElement>('.mc-tour-controls .mc-tour-monitor')!;
+    expect(btn.textContent).toBe(MONITOR_BUTTON);
+    btn.click();
+    expect(opened).toHaveBeenCalledOnce();
+    expect(document.querySelector('.mc-tour-note')?.textContent).toBe(MONITOR_OPENED);
+    expect(MONITOR_URL).toBe('/monitor.html');
+    // The default opener: window.open on the monitor, in a named tab.
+    expect(readFileSync('src/canvas/tour.ts', 'utf8')).toContain("open(MONITOR_URL, 'mendcraft-monitor')");
+  });
+
+  it('a blocked tab says so; a hand press (no real click) waits for her next real click or key', () => {
+    const root = document.createElement('div'); document.body.append(root);
+    const opened = vi.fn(() => null);
+    let active = true;
+    createTourPlayer({ root, steps: [], badge: 'b', paired: () => true, sleep: tick, openMonitor: opened, userActive: () => active });
+    const btn = document.querySelector<HTMLButtonElement>('.mc-tour-monitor')!;
+    btn.click();
+    expect(document.querySelector('.mc-tour-note')?.textContent).toBe(MONITOR_BLOCKED);
+    opened.mockClear();
+    active = false;
+    btn.click();
+    expect(opened).not.toHaveBeenCalled();
+    expect(document.querySelector('.mc-tour-note')?.textContent).toBe(MONITOR_WAIT);
+    // A synthesized press is not hers: still waiting.
+    document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it('the big prompt shows at the first build step, through its review, then goes; Not now waves it off', async () => {
+    const root = document.createElement('div'); document.body.append(root);
+    const log: number[] = [];
+    const seen = new Set<number>();
+    const p = createTourPlayer({ root, steps: steps(4, log), badge: 'b', paired: () => true, sleep: tick, openMonitor: () => ({}), userActive: () => true });
+    const pop = document.querySelector<HTMLElement>('.mc-tour-monpop')!;
+    expect(pop.querySelector('.mc-tour-pop-line')?.textContent).toBe(MONITOR_POP_LINE);
+    expect(pop.dataset.handAlways).toBe('');
+    const watch = setInterval(() => { if (!pop.hidden) seen.add(p.step()); }, 10);
+    try { await p.start(); } finally { clearInterval(watch); }
+    expect([...seen].sort()).toEqual([MONITOR_STEP, MONITOR_STEP + 1]);
+    expect(pop.hidden).toBe(true);
+    p.destroy();
+    document.body.innerHTML = '';
+    // Not now: gone for good.
+    const root2 = document.createElement('div'); document.body.append(root2);
+    const p2 = createTourPlayer({ root: root2, steps: steps(4, []), badge: 'b', paired: () => true, sleep: tick, openMonitor: () => ({}), userActive: () => true });
+    const pop2 = document.querySelector<HTMLElement>('.mc-tour-monpop')!;
+    const run = p2.start();
+    await vi.waitFor(() => expect(pop2.hidden).toBe(false));
+    pop2.querySelector<HTMLButtonElement>('.mc-tour-monpop-later')!.click();
+    expect(pop2.hidden).toBe(true);
+    await run;
+    expect(pop2.hidden).toBe(true);
   });
 });
 
@@ -357,6 +421,10 @@ describe('the whole tour on the real canvas', () => {
     vi.stubGlobal('WebSocket', class { constructor(url: string) { wsSpy(url); throw new Error('no relay in the tour'); } });
     vi.stubGlobal('EventSource', class { constructor(url: string) { wsSpy(url); throw new Error('no relay in the tour'); } });
 
+    // What the AI monitor tab would hear (the same BroadcastChannel).
+    const feedMsgs: AiFeedMsg[] = [];
+    const monitorEnd = new BroadcastChannel(FEED_CHANNEL);
+    monitorEnd.addEventListener('message', (e) => { if (isAiFeedMsg((e as MessageEvent).data)) feedMsgs.push((e as MessageEvent).data as AiFeedMsg); });
     const r = await loadTourReplies();
     setReplayPrepared(!tourAllRecorded(r));
     const sim = fixtureDevices(TOUR_DEVICES)!;
@@ -419,6 +487,20 @@ describe('the whole tour on the real canvas', () => {
     // (e) the end.
     expect(document.querySelector('.mc-tour-end-line')?.textContent).toBe(TOUR_END_LINE);
     fullRun = boardState(root, h);
+    // The AI monitor heard both models work, every message labelled a demo,
+    // with the sizes the prepared requests would send (never real bytes).
+    {
+      await new Promise((res) => setTimeout(res, 50));
+      monitorEnd.close();
+      expect(feedMsgs.length).toBeGreaterThan(10);
+      expect(feedMsgs.every((m) => m.demo === true && m.sim === true)).toBe(true);
+      const logs = feedMsgs.filter((m): m is Extract<AiFeedMsg, { kind: 'log' }> => m.kind === 'log');
+      expect(logs.some((m) => m.engine === 'nano')).toBe(true);
+      expect(logs.some((m) => m.engine === 'gemini')).toBe(true);
+      const bytes = feedMsgs.filter((m): m is Extract<AiFeedMsg, { kind: 'bytes' }> => m.kind === 'bytes');
+      expect(bytes.every((m) => m.total === 0)).toBe(true);
+      expect(Math.max(...bytes.map((m) => m.simTotal ?? 0))).toBeGreaterThan(0);
+    }
     // No model, relay or device call left the page.
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(wsSpy).not.toHaveBeenCalled();

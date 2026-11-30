@@ -2278,6 +2278,13 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
 .mc-tour-pop .mc-btn { min-height: 44px; padding: 0 16px; font-size: 15px; font-weight: 600; border-radius: 10px;
   background: #9A5F1C; border: 1px solid #9A5F1C; color: #FFFFFF; cursor: pointer; }
 .mc-tour-pop .mc-btn[hidden] { display: none; }
+.mc-tour-note { margin: 0; padding: 6px 8px; border-radius: 10px; background: #EEF4FF; border: 1px solid #A9C1F0; color: #173A7A; font-size: 13px; text-wrap: pretty; }
+.mc-tour-note[hidden] { display: none; }
+/* The AI monitor prompt (first build step): the Next popup's look, at the top. */
+.mc-tour-monpop { z-index: 10061; }
+.mc-tour-monpop-glyph { color: #1a73e8; font-weight: 700; animation: none; }
+.mc-tour-monpop-actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.mc-tour-pop.mc-tour-monpop .mc-btn.mc-tour-monpop-later { min-height: 36px; font-size: 14px; font-weight: 500; background: #FFFFFF; color: #5A3A10; }
 @keyframes mc-tour-pop-thumb { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-4px) scale(1.08); } }
 .mc-tour-pop.is-still .mc-tour-pop-glyph { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .mc-tour-pop-glyph { animation: none !important; } }

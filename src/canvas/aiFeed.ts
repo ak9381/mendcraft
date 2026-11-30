@@ -26,7 +26,10 @@ export interface FeedDeviceTag { device?: FeedDevice; deviceLabel?: string }
  *  — the monitor shows a persistent SIM banner instead of "Live".
  *  `simTotal` on bytes/snapshot: what scripted (SIM) turns WOULD have sent;
  *  never counted as real bytes. */
-export type AiFeedMsg = { v: 1; sid: string; t: number; sim?: boolean } & (
+/** `demo` (optional): the judges tour. Its turns are answered from prepared
+ *  replies, so the monitor labels them "Prepared replies · demo"; `sim` is
+ *  set too (nothing is a real model call or a real send). */
+export type AiFeedMsg = { v: 1; sid: string; t: number; sim?: boolean; demo?: boolean } & (
   | ({ kind: 'log'; engine: FeedEngine; verb: string; text: string } & FeedDeviceTag)
   | ({ kind: 'state'; engine: FeedEngine; state: EngineState; line?: string } & FeedDeviceTag)
   | ({ kind: 'handoff'; from: FeedEngine; to: FeedEngine; text: string } & FeedDeviceTag)
@@ -41,7 +44,7 @@ export interface FeedChannel {
 }
 
 export interface AiFeed {
-  publish(m: DistributiveOmit<AiFeedMsg, 'v' | 'sid' | 't' | 'sim'>): void;
+  publish(m: DistributiveOmit<AiFeedMsg, 'v' | 'sid' | 't' | 'sim' | 'demo'>): void;
   onHello(f: () => void): void;
 }
 
@@ -63,6 +66,7 @@ export function isAiFeedMsg(d: unknown): d is AiFeedMsg {
     && (m.deviceLabel === undefined || typeof m.deviceLabel === 'string');
   if (!tagOk) return false;
   if (m.sim !== undefined && typeof m.sim !== 'boolean') return false;
+  if (m.demo !== undefined && typeof m.demo !== 'boolean') return false;
   if (m.simTotal !== undefined && !(typeof m.simTotal === 'number' && Number.isFinite(m.simTotal))) return false;
   switch (m.kind) {
     case 'log': return eng(m.engine) && typeof m.verb === 'string' && typeof m.text === 'string';
@@ -92,11 +96,11 @@ function newSid(): string {
  *  messages would be untagged, so a monitor on the same machine (a narrow
  *  browser window acting as a phone) would take it for the laptop. Phone
  *  activity reaches the monitor only via the relay → laptop republish, tagged. */
-export function createCanvasAiFeed(phoneShell: boolean, opts: { channel?: FeedChannel | null; sim?: boolean } = {}): AiFeed {
+export function createCanvasAiFeed(phoneShell: boolean, opts: { channel?: FeedChannel | null; sim?: boolean; demo?: boolean } = {}): AiFeed {
   return createAiFeed(phoneShell ? { channel: null } : opts);
 }
 
-export function createAiFeed(opts: { channel?: FeedChannel | null; sim?: boolean } = {}): AiFeed {
+export function createAiFeed(opts: { channel?: FeedChannel | null; sim?: boolean; demo?: boolean } = {}): AiFeed {
   const channel = opts.channel === undefined ? defaultChannel() : opts.channel;
   const sid = newSid();
   const engines: Record<EngineId, { state: EngineState; line?: string; lines: string[] }> = {
@@ -108,8 +112,8 @@ export function createAiFeed(opts: { channel?: FeedChannel | null; sim?: boolean
   const lane: string[] = [];
   const helloListeners: Array<() => void> = [];
 
-  const send = (m: DistributiveOmit<AiFeedMsg, 'v' | 'sid' | 't' | 'sim'>) => {
-    try { channel?.postMessage({ v: 1, sid, t: Date.now(), ...(opts.sim ? { sim: true } : {}), ...m }); } catch { /* the feed is best-effort */ }
+  const send = (m: DistributiveOmit<AiFeedMsg, 'v' | 'sid' | 't' | 'sim' | 'demo'>) => {
+    try { channel?.postMessage({ v: 1, sid, t: Date.now(), ...(opts.sim || opts.demo ? { sim: true } : {}), ...(opts.demo ? { demo: true } : {}), ...m }); } catch { /* the feed is best-effort */ }
   };
   const pushLane = (s: string) => {
     lane.push(s);

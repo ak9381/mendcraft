@@ -620,7 +620,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
   const aiHold = new Set<EngineId>();
   // The laptop's AI feed (monitor.html). A phone shell also tees its terminals
   // into opts.phoneAiFeed, which forwards compact aiEvents to the laptop.
-  const canvasFeed = createCanvasAiFeed(phoneShell, { sim: !!opts.sim });
+  const canvasFeed = createCanvasAiFeed(phoneShell, { sim: !!opts.sim, demo: !!opts.tour });
   const aiFeed = activityCast ? teeFeed(canvasFeed, activityCast.feed) : canvasFeed;
   const engineBar: EngineBar | null = phoneShell ? null : mountEngineBar(root, { onOpen: () => showAi(true, true), sim: !!opts.sim });
   const panels = mountModelPanels(aiPanel, document, engineBar ? {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createAiFeed, type FeedChannel } from '../../src/canvas/aiFeed';
 import {
-  CARRY_MS, createLedger, deriveHeadline, handoffText, lineStyle, mountMonitor, MONITOR_MAX_LINES, parseDeviceParam, parseRedaction, sentenceCase, stripSim,
+  CARRY_MS, createLedger, DEMO_BANNER, deriveHeadline, handoffText, lineStyle, mountMonitor, MONITOR_MAX_LINES, parseDeviceParam, parseRedaction, sentenceCase, stripSim,
 } from '../../src/monitor/monitorMain';
 
 /** Minimal fake DOM (the suite runs under Vitest's node environment). */
@@ -653,6 +653,21 @@ describe('SIM canvas: persistent banner, header says SIM, SIM packets', () => {
     liveFeed.publish({ kind: 'log', engine: 'nano', verb: 'received', text: 'real' });
     expect(root.find('mon-sim-banner')!.hidden).toBe(true);
     expect(root.find('mon-live')!.textContent).toBe('Live');
+  });
+  it('the judges tour (demo) says Prepared replies · demo, and the header says Demo', () => {
+    const ch = bus();
+    const root = new FakeEl('main', doc);
+    const feed = createAiFeed({ channel: ch.canvas, demo: true });
+    mountMonitor(root as unknown as HTMLElement, ch.monitor, { keys: null });
+    feed.publish({ kind: 'log', engine: 'nano', verb: 'received', text: 'Build me a dashboard' });
+    expect(root.find('mon-sim-banner')!.hidden).toBe(false);
+    expect(root.find('mon-sim-banner')!.textContent).toBe(DEMO_BANNER);
+    expect(DEMO_BANNER).toMatch(/^Prepared replies · demo\./);
+    expect(root.find('mon-live')!.textContent).toBe('Demo');
+    feed.publish({ kind: 'bytes', total: 0, simTotal: 900 });
+    feed.publish({ kind: 'log', engine: 'gemini', verb: 'received', text: 'the prompt' });
+    expect(root.find('mon-packet')!.attrs['data-sim']).toBe('true');
+    expect(root.find('mon-total--cloud')!.find('mon-total-num')!.textContent).toBe('0 B');
   });
   it('a real canvas stays "Live" with no banner', () => {
     const { feed, root } = setup();

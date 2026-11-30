@@ -7,7 +7,10 @@ answers · simulated devices" the whole time. At the approve, lamp and gimbal
 steps a "Real room" card plays short clips of our own footage, labelled "Real
 room · our footage, 28–29 Nov". No microphone, no keys. Press **Try it live** to
 open the real canvas. **Show all boards** skips ahead: it runs every step left
-at once and zooms out to show every board.
+at once and zooms out to show every board. **Open AI monitor** (tour bar, and
+a prompt at the first build step) opens the AI monitor in a new tab, where you
+watch Nano on the device and Gemini in the cloud work through each step, labelled
+"Prepared replies · demo".
 
 **Hands first:** the tour opens on a large "Use your hands" card over the
 dimmed canvas. **Turn on camera** is the only thing that starts the camera;
