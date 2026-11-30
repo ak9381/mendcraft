@@ -45,10 +45,15 @@ flowchart LR
   Laptop -->|Spotify Web API| Speaker
 ```
 
-The rule that holds everything together: **models write data, never code that
-runs.** A board, a floor plan, a lamp connector and a language pack are all
-JSON. Each one is checked against a fixed schema when the model returns it and
-again every time it loads from storage.
+The rule that holds everything together: **models write data.** A board, a
+floor plan, a lamp connector and a language pack are all JSON. Each one is
+checked against a fixed schema when the model returns it and again every time
+it loads from storage. The one exception is a connector's small `on(intent,
+params)` handler that Gemini may write next to the connector data: it is
+scanned, shown on the review card, and run only after you approve, in a Web
+Worker sandbox with no network and a 200 ms limit
+([src/devices/connectorCode.ts](../src/devices/connectorCode.ts),
+[docs/CONNECTOR-CODE.md](CONNECTOR-CODE.md)).
 
 ---
 
@@ -290,6 +295,16 @@ types into the same input, presses the same Approve button and the same tile
 buttons a person would. Model turns are answered by the replay engine from the
 replies in [tests/fixtures/replies/](../tests/fixtures/replies); the lamp,
 speaker, gimbal and phones are simulated, and a badge says so the whole time.
+It opens on a hands-first card: the camera starts only when the visitor
+presses **Turn on camera**, then a five step hand warm up
+([src/canvas/tourGuide.ts](../src/canvas/tourGuide.ts)) teaches the peace
+sign Register, palm point, right thumbs up press, fist move and two fist zoom.
+Using the hands on the canvas pauses the tour
+([src/canvas/tourLiveHands.ts](../src/canvas/tourLiveHands.ts)). **Open AI
+monitor** shows the prepared calls live, and its **Replay the real run**
+(`monitor.html?replay=1`, [src/monitor/realReplay.ts](../src/monitor/realReplay.ts))
+plays recordings of real runs from our shoot. **Show all boards** runs the
+rest at once and **Try it live** opens the real canvas.
 [tests/canvas/judgesTour.test.ts](../tests/canvas/judgesTour.test.ts) keeps it
 working.
 

@@ -12,11 +12,21 @@ and Gemini in the cloud.*
 
 **Judges: start at https://mendcraft.web.app/judges** (no setup, no camera).
 
-I built Mendcraft with my mom in mind. She has arthritis, so small buttons and
-touch screens are hard for her. She designs interiors, and her first language
-is Kannada. Mendcraft is one canvas in Chrome. You ask for what you need by
-voice or with a hand gesture, and every result comes back as a proposal you
-approve.
+About 1 in 6 people, 1.3 billion by the WHO's count, live with a disability,
+and for many of them keyboards, mice and touch screens are slow or painful.
+My mom is one of them, and she is the first person I built Mendcraft for. She
+has arthritis, she is an interior designer, and her first language is Kannada.
+Mendcraft is one canvas in Chrome. You ask for what you need by voice or with
+a hand gesture, and every result comes back as a proposal you approve. It has
+not been tested with users yet.
+
+**Hands:** an open palm points and highlights, a held right thumbs up presses
+or approves, a fist moves a board, two fists zoom, and a peace sign with both
+hands registers you (face and hands lock, and the hands pause when you look
+away).
+**Platforms:** the web app in desktop Chrome is the main app. The iPhone and
+Android apps are the same canvas in Capacitor shells, built from this repo and
+not distributed ([Platforms](#platforms)).
 
 ![The dashboard Mendcraft built from one sentence: lamp, gimbal and speaker tiles, with "Done: dashboard"](docs/screens/hero.jpg)
 
@@ -499,7 +509,7 @@ Every number below was read off the app's own receipts and AI monitor during the
 | Floor plan door check | 4 doors flagged under the 815 mm minimum |
 | Kannada language pack (English labels only were sent) | 2.5 KB sent |
 | Gemini-written connector code on the real lamp | 993 B, passed every check, ran in the sandbox, lamp switched off |
-| Automated tests | 5,336 passing, plus a real-Chrome end-to-end run (CI on every push) |
+| Automated tests | 5,405 passing, plus a real-Chrome end-to-end run (CI on every push) |
 
 ## Roadmap
 

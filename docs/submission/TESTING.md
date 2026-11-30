@@ -119,8 +119,9 @@ result opens a review card. Nothing changes until you press **Approve** (or
 | 10 | `show artifacts` | Every approved board, plan, connector and pack, with who made it ("Gemini · cloud", "Gemini Nano · on device", "You") and Remove / Export / Import. |
 
 Optional: **More → Hands** turns on the camera. Then "Palm to point · fist to
-click · hold a fist to move." Two fists zoom. Right thumbs up approves a
-review, right thumbs down rejects it, left thumbs down is undo. With a phone
+click · hold a fist to move." Point with an open palm until a button lights up,
+then hold a right thumbs up to press it (a quick fist tap is the backup click).
+Two fists zoom. Right thumbs up approves a review, right thumbs down rejects it, left thumbs down is undo. With a phone
 paired, hold four fingers up (thumb folded), then sweep toward the phone's side
 to send a board; the canvas asks first. Hand tracking runs in the browser. **Register**
 on the empty canvas locks control to your face and hands. If you look away, a
