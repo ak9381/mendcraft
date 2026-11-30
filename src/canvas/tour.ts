@@ -9,6 +9,7 @@ import type { EngineId, SurfaceEngine } from './aiTurn';
 import type { TurnKind } from './replayEngine';
 import { LIVE_CANVAS_URL } from './bootFlags';
 import { createRealRoomCard, type RealRoomCard, type RealRoomClipId } from './tourRealRoom';
+import { createGuide, type Guide } from './tourGuide';
 import { askForHands, createPractice, HANDS_BAR_HINT, PRACTICE_FINISH, PRACTICE_TITLE, type HandsConsent, type Practice, type PracticeHands, type PracticeResult } from './tourPractice';
 
 /** The simulated devices of the tour: the journey's SIM fixtures
@@ -157,7 +158,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     await c.press(GIMBAL, 'Follow me');
     await c.hold(2800);
   } },
-  { caption: '“Draw the floor plan” — Gemini drafts checked geometry; you review it.', async run(c) {
+  { caption: '“Draw the floor plan.” Gemini drafts checked geometry, and you review it.', async run(c) {
     await c.type('Draw the floor plan');
     await c.review();
     await c.hold(3000);
@@ -165,18 +166,18 @@ export const TOUR_STEPS: readonly TourStep[] = [
     await c.until(() => !!c.root.querySelector('mc-plan-board svg, .mc-plan-board svg'), 6000);
     await c.hold(2500);
   } },
-  { caption: '“Add a study next to bedroom 2” — one edit, decided on device.', async run(c) {
+  { caption: '“Add a study next to bedroom 2.” One edit, decided on this device.', async run(c) {
     await c.type('Add a study next to bedroom 2');
     await c.review();
     await c.hold(3000);
     await c.approve();
     await c.hold(2500);
   } },
-  { caption: '“Make it 3D” — the same plan, extruded.', async run(c) {
+  { caption: '“Make it 3D.” The same plan, now in 3D.', async run(c) {
     await c.type('Make it 3D');
     await c.hold(3500);
   } },
-  { caption: '“Add Kannada” — Gemini writes a language pack; it is checked, then you approve it.', async run(c) {
+  { caption: '“Add Kannada.” Gemini writes a language pack. It is checked, then you approve it.', async run(c) {
     await c.type('Add Kannada');
     await c.review();
     await c.hold(3000);
@@ -191,20 +192,20 @@ export const TOUR_STEPS: readonly TourStep[] = [
   } },
 ];
 
-export const TOUR_END_LINE = 'That’s Mendcraft — try it live';
+export const TOUR_END_LINE = 'That’s Mendcraft. Try it live.';
 /** The tour's caption while "Show all boards" runs the rest of the steps. */
 export const SHOW_ALL_LINE = 'Laying out every board';
 /** The tour's caption while its hands setup card waits for a choice. */
 export const SETUP_LINE = 'Turn on your camera to drive the tour with your hands, or watch without it.';
 /** The caption while the canvas's Register scan runs. */
 export const REGISTER_LINE = 'Register your face and hands: follow the card on screen.';
+/** The caption while the hand warm up runs. */
+export const GUIDE_LINE = 'Hand warm up: follow the card on screen.';
 /** The Next popup (hands on): the gesture, one line, the button fallback. */
 export const NEXT_POP_LINE = 'Thumbs up for the next step';
 export const NEXT_POP_SUB = 'Hold a right thumbs up still, or press Next step.';
 export const APPROVE_POP_LINE = 'Thumbs up to approve';
 export const APPROVE_POP_SUB = 'Hold a right thumbs up still, or press Approve.';
-/** No choice on the setup card this long: the tour starts without the camera. */
-export const SETUP_WAIT_MS = 20_000;
 /** The prepared review the hand practice opens for the thumbs up. */
 export const PRACTICE_REVIEW_ASK = 'Build me a dashboard to control all my devices';
 
@@ -239,12 +240,15 @@ export interface TourPlayerOptions {
   /** Frame every board in view (default: the canvas's own Show everything
    *  button, the same path she has). */
   frameAll?: () => void;
-  /** The tour opens on the hands setup card (consent, then the canvas's own
-   *  Register scan); with hands on, each step waits for a right thumbs up
-   *  (or Next step). "Watch without camera", a camera that fails, or no
-   *  choice for setupWaitMs: the tour plays with buttons as before. */
+  /** The tour opens on the hands setup modal (it waits for a choice), then
+   *  the hand warm up (tourGuide.ts, its Register step is the canvas's own
+   *  scan); with hands on, each step waits for a right thumbs up (or Next
+   *  step). "Watch without camera" or a camera that fails: the tour plays
+   *  with buttons. */
   handsFirst?: boolean;
-  setupWaitMs?: number;
+  /** The first step starts at least this long after start() (the canvas
+   *  settles); the setup card itself shows at once. */
+  settleMs?: number;
 }
 
 export interface TourPlayer {
@@ -286,10 +290,12 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   let advance = false;
   /** The Register scan is on screen: the tour waits. */
   let scanning = false;
-  /** Hands just came on: the Next popup shows how to go on. */
-  let introNext = false;
   /** The setup card is waiting (resolve: the tour starts). */
   let setupDone: (() => void) | null = null;
+  /** The hand warm up on screen (tourGuide.ts). */
+  let guide: Guide | null = null;
+  /** The warm up ran to its end: the walkthrough's end needs no practice. */
+  let guided = false;
 
   const el = doc.createElement('div');
   el.className = 'mc-tour';
@@ -391,18 +397,18 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
       if (review && !reviewOpen()) break;
     }
     showPop(null);
-    introNext = false;
   }
   // Show all boards runs straight through: nothing pauses it.
   const setPaused = (p: boolean): void => { if (p && showingAll && !done) return; if (paused !== p) { paused = p; render(); } };
   pauseBtn.addEventListener('click', () => setPaused(!paused));
   nextBtn.addEventListener('click', () => {
     if (practice) { practice.skip(); return; }
-    rush = true; advance = true; introNext = false; showPop(null); setPaused(false);
+    rush = true; advance = true; showPop(null); setPaused(false);
   });
   /** The camera "Use my hands" turned on goes off (Restart, leaving). */
   async function handsOff(): Promise<void> {
     handsCard?.close(); handsCard = null;
+    guide?.leave(); guide = null;
     showPop(null);
     if (handsMine && o.hands?.isOn()) { handsMine = false; await o.hands.set(false).catch(() => undefined); }
     handsMine = false;
@@ -420,8 +426,8 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   });
   /** The consent card; once the camera is on, the canvas's Register scan
    *  (skipped when already registered), then the Next popup. */
-  function openHandsCard(skipLabel: string): HandsConsent {
-    const card = handsCard = askForHands({ doc, hands: o.hands!, skipLabel, onOn: () => { void handsCameOn(); } });
+  function openHandsCard(skipLabel: string, modal = false): HandsConsent {
+    const card = handsCard = askForHands({ doc, hands: o.hands!, skipLabel, modal, onOn: () => { void handsCameOn(); } });
     void card.result.then((c) => {
       if (handsCard === card && c !== 'no-camera') handsCard = null;
       // No camera: the tour starts with buttons (the card offers Try again).
@@ -436,17 +442,24 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
     // Gone meanwhile: the camera it started goes off again.
     if (gone || done) { void handsOff(); return; }
     render();
-    const hands = o.hands!;
-    if (hands.register && !(hands.registered?.() ?? false)) {
-      scanning = true;
-      const said = caption.textContent;
-      caption.textContent = REGISTER_LINE;
-      try { await hands.register(); } catch { /* the tour goes on either way */ }
-      scanning = false;
-      if (caption.textContent === REGISTER_LINE) caption.textContent = said;
-    }
+    // The hand warm up, one gesture at a time (its Register step runs the
+    // canvas's real scan). The walkthrough waits meanwhile.
+    scanning = true;
+    const said = caption.textContent;
+    el.classList.add('is-guide');
+    showPop(null);
+    realRoom.show(null);
+    const g = guide = createGuide({
+      doc, hands: o.hands!, sleep, reducedMotion: o.reducedMotion,
+      onStep: (_i, st) => { caption.textContent = st.id === 'register' ? REGISTER_LINE : GUIDE_LINE; },
+    });
+    const r = await g.run();
+    if (guide === g) guide = null;
+    el.classList.remove('is-guide');
+    scanning = false;
+    if (r === 'done') guided = true;
+    if (caption.textContent === REGISTER_LINE || caption.textContent === GUIDE_LINE) caption.textContent = said;
     if (gone || done) { void handsOff(); return; }
-    introNext = true;
     render();
     setupDone?.();
   }
@@ -468,8 +481,8 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
     let waited = 0;
     while (!gone) {
       if ((paused || scanning) && !showingAll) { await sleep(80); continue; }
-      // Hands just came on: show how to go on while the step plays.
-      if (introNext && handsDriving()) showPop(reviewOpen() ? 'approve' : 'next');
+      // Hands drive the tour: the Next popup stays up the whole step.
+      if (handsDriving() && !scanning) showPop(reviewOpen() ? 'approve' : 'next');
       if (rush || waited >= ms) return;
       const t = Math.min(80, ms - waited);
       await sleep(t);
@@ -575,6 +588,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
     showPop(null);
     // From the setup card: watch it all without the camera.
     if (setupDone && !o.hands?.isOn()) { handsCard?.close(); handsCard = null; }
+    guide?.leave(); guide = null;
     setupDone?.();
     rush = true;
     jump = false;
@@ -640,19 +654,22 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
   return {
     el,
     async start() {
+      const t0 = Date.now();
       // Hands first: the setup card, then (camera on) the Register scan.
       if (o.handsFirst && o.hands && !showingAll) {
         caption.textContent = SETUP_LINE;
         await new Promise<void>((resolve) => {
-          let t: ReturnType<typeof setTimeout> | null = null;
-          setupDone = () => { if (t) clearTimeout(t); setupDone = null; resolve(); };
+          setupDone = () => { setupDone = null; resolve(); };
           if (o.hands!.isOn()) { void handsCameOn(); return; }
-          const card = openHandsCard('Watch without camera');
-          // Nobody chose: start without the camera (the card goes; Use my hands stays).
-          t = setTimeout(() => { if (handsCard === card && !card.el.querySelector('.mc-practice-on:disabled')) card.close(); }, o.setupWaitMs ?? SETUP_WAIT_MS);
+          // The modal waits for a choice (no timer): only a camera that will
+          // not start lets the tour play on with buttons.
+          openHandsCard('Watch without camera', true);
         });
         if (gone) return;
       }
+      const settle = (o.settleMs ?? 0) - (Date.now() - t0);
+      if (settle > 0 && !showingAll) await sleep(settle);
+      if (gone) return;
       let i = 0;
       for (;;) {
         for (; i < steps.length && !gone && !jump; i++) {
@@ -677,6 +694,8 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
           frameAll();
           return;
         }
+        // Warmed up and still on hands: they used it the whole way, no practice.
+        if (guided && o.hands?.isOn()) { end(true); return; }
         const r = await runPractice();
         if (gone) return;
         // Show all boards from the practice: the steps it jumped over run now.

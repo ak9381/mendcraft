@@ -54,9 +54,17 @@ describe('resolveGesture', () => {
   });
 
   it('in the judges tour with hands on, R thumbs up is Next step; an open review still takes it as Approve', () => {
-    const next = '.mc-tour.is-hands:not(.is-practice):not(.is-ended) .mc-tour-next';
+    const next = '.mc-tour.is-hands:not(.is-practice):not(.is-guide):not(.is-ended) .mc-tour-next';
     expect(resolveGesture(bind('R:thumbsUp'), env({ visible: { [next]: 'next' }, highlighted: 'restart' }))).toEqual({ kind: 'click', el: { id: 'next' }, label: 'Next step' });
     expect(resolveGesture(bind('R:thumbsUp'), env({ visible: { [next]: 'next', '.mc-review-approve': 'approve' } }))).toEqual({ kind: 'click', el: { id: 'approve' }, label: 'Approve' });
+  });
+
+  it('the tour\'s hand warm up: R thumbs up presses its thumbs up target, both peace its Register button', () => {
+    const thumb = '.mc-guide:not([hidden]) .mc-guide-thumb';
+    expect(resolveGesture(bind('R:thumbsUp'), env({ visible: { [thumb]: 'thumb' }, highlighted: 'tap' }))).toEqual({ kind: 'click', el: { id: 'thumb' }, label: 'Next step' });
+    const reg = '.mc-guide:not([hidden]) .mc-guide-register';
+    expect(resolveGesture(bind('2:peace'), env({ visible: { [reg]: 'reg', '.mc-register-chip': 'chip' } }))).toEqual({ kind: 'click', el: { id: 'reg' }, label: 'Register' });
+    expect(resolveGesture(bind('2:peace'), env({ visible: { '.mc-register-chip': 'chip' } }))).toMatchObject({ el: { id: 'chip' }, label: 'Register' });
   });
 
   it('R thumbs up presses the palm-highlighted button when nothing is under review', () => {

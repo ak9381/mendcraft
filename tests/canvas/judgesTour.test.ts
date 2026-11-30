@@ -229,7 +229,7 @@ describe('the Real room card: our footage beside the simulated steps', () => {
     expect(find(/^Two simulated phones join/)).toBe('phone-board');
     expect(find(/^Nothing changes until you approve/)).toBe('desk');
     expect(find(/^The speaker tile/)).toBeNull();
-    expect(find(/^“Draw the floor plan”/)).toBeNull();
+    expect(find(/^“Draw the floor plan\.”/)).toBeNull();
   });
 
   it('every clip ships as a small silent MP4 + WebM with a still poster, same origin', () => {

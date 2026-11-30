@@ -34,7 +34,11 @@ const PLAN_REMOVE = { selector: '.mc-plan-hand-on .mc-plan-remove', label: 'Remo
 const PLAN_ROTATE = { selector: '.mc-plan-hand-on .mc-plan-rotate', label: 'Rotate', unless: '.mc-tools-chip[aria-expanded="true"]' } as const;
 /** The judges tour with hands on (tour.ts): with no review open, R thumbs up
  *  presses the tour's Next step (not in its hand practice, not at its end). */
-export const TOUR_NEXT = { selector: '.mc-tour.is-hands:not(.is-practice):not(.is-ended) .mc-tour-next', label: 'Next step' } as const;
+export const TOUR_NEXT = { selector: '.mc-tour.is-hands:not(.is-practice):not(.is-guide):not(.is-ended) .mc-tour-next', label: 'Next step' } as const;
+/** The tour's hand warm up (tourGuide.ts): R thumbs up presses its thumbs up
+ *  target, both peace its Register button (which runs the real scan). */
+export const TOUR_GUIDE_THUMB = { selector: '.mc-guide:not([hidden]) .mc-guide-thumb', label: 'Next step' } as const;
+export const TOUR_GUIDE_REGISTER = { selector: '.mc-guide:not([hidden]) .mc-guide-register', label: 'Register' } as const;
 
 /** Where a binding's badge sits / what it presses first, in priority order. */
 export function badgeSelectors(b: GestureBinding): string[] {
@@ -46,7 +50,7 @@ const chip = (n: number) => `.mc-next > button.mc-next-chip:nth-of-type(${n})`;
 
 /** Laptop / tablet canvas. */
 export const LAPTOP_GESTURES: readonly GestureBinding[] = [
-  { key: 'R:thumbsUp', label: 'Approve', targets: ['.mc-review-approve', '.mc-proposal-keep'], context: 'approveOrPress', when: [TOUR_NEXT] },
+  { key: 'R:thumbsUp', label: 'Approve', targets: ['.mc-review-approve', '.mc-proposal-keep'], context: 'approveOrPress', when: [TOUR_NEXT, TOUR_GUIDE_THUMB] },
   { key: 'R:thumbsDown', label: 'Reject', targets: ['.mc-review-reject', '.mc-proposal-drop'], context: 'declineOrClose', when: [PLAN_REMOVE] },
   { key: 'R:one', label: 'Next step 1', targets: [chip(1)] },
   { key: 'R:peace', label: 'Next step 2', targets: [chip(2)] },
@@ -64,7 +68,7 @@ export const LAPTOP_GESTURES: readonly GestureBinding[] = [
   { key: MIXED_KEY_MIRROR, label: 'Read aloud', targets: ['.mc-read-aloud'] },
   { key: '2:thumbsDown', label: 'Simulate offline', targets: ['[data-cmd=offline]'] },
   { key: '2:one', label: 'Point at a device', targets: [], say: "connect what I'm pointing at" },
-  { key: '2:peace', label: 'Register', targets: ['.mc-register-chip', '.mc-blank-register', '[data-cmd=reregister]'] },
+  { key: '2:peace', label: 'Register', targets: ['.mc-register-chip', '.mc-blank-register', '[data-cmd=reregister]'], when: [TOUR_GUIDE_REGISTER] },
   { key: '2:three', label: 'Edit', targets: ['.mc-edit-toggle'] },
 ];
 

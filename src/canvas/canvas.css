@@ -2326,3 +2326,74 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
 @keyframes mc-practice-zoom { 0%, 100% { letter-spacing: -2px; } 50% { letter-spacing: 6px; } }
 .mc-practice.is-still .mc-practice-hint { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .mc-practice-hint { animation: none !important; } }
+
+/* The tour's opening card (askForHands modal): the first thing on screen,
+   centred over a dimmed canvas. Below the tour bar (10050), so Show all
+   boards and Try it live stay pressable. */
+.mc-hands-modal { display: contents; }
+.mc-hands-modal.is-modal {
+  display: grid; place-items: center; position: fixed; inset: 0; z-index: 10048;
+  padding: 16px; box-sizing: border-box; background: rgb(20 16 10 / 0.55);
+}
+.mc-practice.mc-hands-consent.is-modal {
+  position: relative; left: auto; bottom: auto; width: min(520px, 100%); max-height: calc(100vh - 32px);
+  padding: 28px 32px 22px; gap: 14px; align-items: center; text-align: center;
+  border-radius: 22px; border: 2px solid #E8A33C; box-shadow: 0 24px 64px rgb(0 0 0 / 0.35);
+  font-size: 16px;
+}
+.mc-hands-consent.is-modal .mc-practice-title { font-size: 30px; font-weight: 750; }
+.mc-hands-consent.is-modal .mc-practice-text { font-size: 17px; }
+.mc-hands-consent.is-modal .mc-practice-how-line { font-size: 14px; }
+.mc-hands-consent.is-modal .mc-practice-actions { flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.mc-hands-consent.is-modal .mc-practice-on { min-height: 60px; width: min(340px, 100%); justify-content: center; font-size: 20px; border-radius: 14px; }
+.mc-hands-glyph, .mc-guide-glyph { font-size: 88px; line-height: 1; display: inline-block; animation: mc-hands-wave 1.8s ease-in-out infinite; transform-origin: 70% 90%; }
+@keyframes mc-hands-wave { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(10deg); } }
+.mc-hands-link {
+  min-height: 36px; padding: 4px 8px; border: 0; background: none; cursor: pointer;
+  color: #5A544B; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px;
+}
+.mc-hands-link:hover { color: #1F1A14; }
+.mc-hands-link:focus-visible { outline: 2px solid #9A5F1C; outline-offset: 2px; border-radius: 6px; }
+.mc-hands-link[hidden] { display: none; }
+
+/* The hand warm up (tourGuide.ts): one large popup per gesture, centred;
+   at the top for the steps that need the canvas below (drag, zoom). */
+.mc-guide {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 10055;
+  width: min(540px, calc(100vw - 32px)); box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
+  padding: 24px 30px 16px; border-radius: 22px; border: 2px solid #E8A33C;
+  background: rgb(255 255 255 / 0.98); color: #1F1A14; box-shadow: 0 24px 64px rgb(0 0 0 / 0.32);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.mc-guide[hidden] { display: none; }
+.mc-guide.is-top { top: 76px; transform: translateX(-50%); padding: 16px 24px 12px; }
+.mc-guide.is-top .mc-guide-glyph { font-size: 56px; }
+.mc-guide-count { margin: 0; font-size: 13px; font-weight: 600; color: #7A4A12; letter-spacing: 0.02em; }
+.mc-guide-title { margin: 0; font-size: 26px; font-weight: 750; text-wrap: balance; }
+.mc-guide-how { margin: 0; font-size: 15px; color: #5A544B; text-wrap: pretty; }
+.mc-guide-look { margin: 0; padding: 6px 10px; border-radius: 10px; background: #FFF1DC; color: #7A4A12; font-weight: 650; }
+.mc-guide-look[hidden] { display: none; }
+.mc-guide-action { display: flex; justify-content: center; }
+.mc-guide-action:empty { display: none; }
+.mc-guide .mc-btn {
+  min-height: 56px; padding: 0 26px; font-size: 18px; font-weight: 650; border-radius: 14px; cursor: pointer;
+  color: #1F1A14; background: #FFFFFF; border: 1px solid #D9D2C7;
+}
+.mc-guide .mc-btn.primary { background: #9A5F1C; border-color: #9A5F1C; color: #FFFFFF; }
+.mc-guide .mc-btn:focus-visible { outline: 2px solid #9A5F1C; outline-offset: 3px; }
+.mc-guide[data-step="click"] .mc-guide-tap { box-shadow: 0 0 0 6px rgb(232 163 60 / 0.45); }
+.mc-guide-seen { margin: 0; min-height: 1.4em; font-size: 18px; font-weight: 700; color: #2F7A3A; }
+.mc-guide.is-seen { border-color: #2F7A3A; }
+.mc-guide-glyph.is-click { animation-name: mc-practice-tap; animation-duration: 1.1s; }
+.mc-guide-glyph.is-drag { animation-name: mc-practice-slide; animation-duration: 1.6s; }
+.mc-guide-glyph.is-zoom { animation-name: mc-practice-zoom; }
+.mc-guide-glyph.is-thumb, .mc-guide-glyph.is-ready { animation-name: mc-tour-pop-thumb; }
+.mc-guide.is-still .mc-guide-glyph, .mc-hands-consent.is-still .mc-hands-glyph { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .mc-guide-glyph, .mc-hands-glyph { animation: none !important; } }
+/* The Next popup, hands driving: larger, it stays up through each step. */
+.mc-tour-pop { padding: 16px 22px; gap: 18px; max-width: min(560px, calc(100vw - 32px)); }
+.mc-tour-pop-glyph { font-size: 64px; }
+.mc-tour-pop-line { font-size: 24px; }
+.mc-tour-pop-sub { font-size: 14px; }
+.mc-tour-pop .mc-btn { min-height: 52px; font-size: 17px; }

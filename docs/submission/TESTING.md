@@ -9,25 +9,47 @@ room · our footage, 28–29 Nov". No microphone, no keys. Press **Try it live**
 open the real canvas. **Show all boards** skips ahead: it runs every step left
 at once and zooms out to show every board.
 
-**Hands first:** the tour opens on a "Use your hands" card. **Turn on camera**
-(the only thing that starts it), then the canvas's Register scan (face, left
-palm, right palm), then the walkthrough starts. Each step then waits for a
-held right thumbs up; a popup says "Thumbs up for the next step" and has a Next
-step button too. While a review is open the thumbs up approves it instead.
-Point with an open palm and close and open your hand to press Show all boards
-or Try it live. **Watch without camera**, a camera that fails, or 20 seconds
-with no choice: the tour plays by itself with buttons. **Use my hands** in the
-tour bar turns hands on or off later. The camera turns off when the tour ends,
-restarts or you leave.
+**Hands first:** the tour opens on a large "Use your hands" card over the
+dimmed canvas. **Turn on camera** is the only thing that starts the camera;
+**Watch without camera** is a small link under it. The card waits for a choice
+(no timer). Then a hand warm up, one large popup per gesture, each moving on
+only when the real hand pipeline sees it (a small **Skip this step** link on
+each):
 
-**Optional, with the camera:** the last tour step, "Now try it with your hands"
-(or the **Try with your hands** button in the tour controls), asks first (not again if hands are already on) and
+1. Hold up both hands so the camera can see them.
+2. Make a peace sign with both hands to register (runs the canvas's Register
+   scan: face, left hand, right hand; the popup's Register button does the same).
+3. Open your palm to move the cursor.
+4. Close your hand and open it to click (on "Tap me").
+5. Hold a right thumbs up.
+6. Hold a fist on the practice board and move it (the board goes afterwards).
+7. Make two fists and move them apart to zoom.
+8. "You're ready. Thumbs up to start the tour."
+
+Looking away locks the hands; the popup says "Look at the screen". In the
+walkthrough each step waits for a held right thumbs up: a large popup says
+"Thumbs up for the next step" through the whole step and has a Next step
+button too. While a review is open the thumbs up approves it instead. Point
+with an open palm and close and open your hand to press Show all boards or Try
+it live. **Watch without camera**, or a camera that fails (the card then offers
+**Try again**): the tour plays by itself with buttons. **Use my hands** in the
+tour bar turns hands on later (with the same warm up). The camera turns off
+when the tour ends, restarts or you leave.
+
+**Needs a real camera to check:** the warm up's detections (both hands, the
+peace Register, palm, fist tap, thumbs up, fist drag, two fist zoom) and the
+thumbs up Next. Without a camera you can check that the card, the links and
+the button fallback work.
+
+**Optional, without hands:** the last tour step, "Now try it with your hands"
+(or the **Try with your hands** button in the tour controls), asks first and
 starts the camera only when you press **Turn on camera**. Close other tabs
 using the camera first. A checklist is then ticked by the real hand pipeline:
 open palm moves the cursor, a quick fist taps "Tap me", hold a fist to move a
 board, two fists to zoom, right thumbs up approves a prepared review. It ends
 with "You just used Mendcraft without touching anything." If the camera is busy
-or blocked it says so and offers **Try again**. Skipping it is fine.
+or blocked it says so and offers **Try again**. Skipping it is fine. After the
+warm up the tour ends on that line without the checklist.
 
 **Live app:** https://mendcraft.web.app (opens the canvas).
 **No account, login or credentials are needed.** Mendcraft asks for the

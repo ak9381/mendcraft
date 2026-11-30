@@ -554,12 +554,24 @@ if (tourMod && tourReplies && handle) {
     // Hands first: the tour opens on the consent card, then the Register scan;
     // "Watch without camera" (or no camera) plays it with buttons.
     handsFirst: true,
+    settleMs: 1200,
+    // Show all boards: every board in view, clear of the tour panel too (it
+    // sits bottom right); again a moment later, once the last boards settle.
+    frameAll: () => {
+      const fit = (): void => {
+        const r = player.el.getBoundingClientRect();
+        void h.overview({ quiet: true, right: r.width ? Math.max(0, window.innerWidth - r.left) + 16 : 0 });
+      };
+      fit();
+      setTimeout(fit, 1500);
+    },
     onError: (step, err) => console.warn(`[mendcraft] tour step ${step + 1}: ${err instanceof Error ? err.message : String(err)}`),
   });
   tourRushing = () => player.rushing();
   // Leaving the page: the camera the tour turned on goes off (the tour has no other).
   window.addEventListener('pagehide', () => { if (h.hands.isOn()) void h.hands.set(false); });
-  afterFirstPaint(() => { setTimeout(() => { void player.start(); }, 1200); });
+  // At once: the setup modal is the first thing judges see (the steps wait settleMs).
+  afterFirstPaint(() => { void player.start(); });
 }
 
 // Warm App Check + cloud models in the background so the first keep isn't a

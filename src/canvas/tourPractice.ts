@@ -34,13 +34,16 @@ export const PRACTICE_ITEMS: readonly PracticeItem[] = [
 ];
 
 export const PRACTICE_TITLE = 'Now try it with your hands';
-export const PRACTICE_CONSENT = 'Turn on your camera to try hand control. Hand tracking runs in your browser — no video leaves your computer.';
+export const PRACTICE_CONSENT = 'Turn on your camera to try hand control. Hand tracking runs in your browser. No video leaves your computer.';
 export const PRACTICE_FINISH = 'You just used Mendcraft without touching anything.';
-export const PRACTICE_NO_CAMERA = 'Camera is off — you can still watch the tour.';
+export const PRACTICE_NO_CAMERA = 'Camera is off. You can still watch the tour.';
 export const PRACTICE_LOOK = 'Look at the screen: the hands act only while you face it.';
-export const PRACTICE_REVIEW_NOTE = 'Demo review from a prepared reply — approving it adds a board.';
+export const PRACTICE_REVIEW_NOTE = 'Demo review from a prepared reply. Approving it adds a board.';
 /** The tour's "Use my hands" card: the same consent, any time in the tour. */
 export const HANDS_TITLE = 'Use your hands';
+/** The tour's opening modal: two short lines. */
+export const HANDS_FIRST_TEXT = 'Drive this tour with your hands. The camera turns on only when you press the button.';
+export const HANDS_FIRST_PRIVACY = 'Hand tracking runs in your browser. No video leaves your computer.';
 export const HANDS_HOW = 'Hold a right thumbs up for the next step. Open your palm to move the cursor, then close your hand and open it again to press a button.';
 /** The tour bar's line while hands are on: how to press its other buttons. */
 export const HANDS_BAR_HINT = 'Point with an open palm, then close and open your hand to press Show all boards or Try it live.';
@@ -155,7 +158,7 @@ export function createPractice(o: PracticeOptions): Practice {
       list.append(li);
     }
     // The camera stays on when the tour's "Use my hands" turned it on.
-    const stop = button('mc-practice-done', weTurnedOn ? 'Done — camera off' : 'Done');
+    const stop = button('mc-practice-done', weTurnedOn ? 'Done, camera off' : 'Done');
     el.querySelector('.mc-practice-actions')!.append(stop);
     stop.addEventListener('click', () => settle('skipped'));
     paint();
@@ -242,17 +245,21 @@ function makeButton(doc: Document, cls: string, text: string, primary = false): 
 
 /** The consent card (practice and "Use my hands" share it): the camera
  *  starts only from its "Turn on camera" button. */
-function renderConsent(el: HTMLElement, title: string, onOn: (b: HTMLButtonElement) => void, onSkip: () => void, how?: string, skipLabel = 'Skip'): void {
+function renderConsent(el: HTMLElement, title: string, onOn: (b: HTMLButtonElement) => void, onSkip: () => void, how?: string, skipLabel = 'Skip', glyph?: string, text = PRACTICE_CONSENT): HTMLButtonElement {
   const doc = el.ownerDocument;
-  el.innerHTML = `<h2 class="mc-practice-title"></h2><p class="mc-practice-text"></p>${how ? '<p class="mc-practice-how-line"></p>' : ''}<div class="mc-practice-actions"></div>`;
+  el.innerHTML = `${glyph ? '<span class="mc-hands-glyph" aria-hidden="true"></span>' : ''}<h2 class="mc-practice-title"></h2><p class="mc-practice-text"></p>${how ? '<p class="mc-practice-how-line"></p>' : ''}<div class="mc-practice-actions"></div>`;
+  if (glyph) el.querySelector('.mc-hands-glyph')!.textContent = glyph;
   el.querySelector('.mc-practice-title')!.textContent = title;
-  el.querySelector('.mc-practice-text')!.textContent = PRACTICE_CONSENT;
+  el.querySelector('.mc-practice-text')!.textContent = text;
   if (how) el.querySelector('.mc-practice-how-line')!.textContent = how;
   const on = makeButton(doc, 'mc-practice-on', 'Turn on camera', true);
-  const skip = makeButton(doc, 'mc-practice-skip', skipLabel);
+  // The modal's way out is a quiet link under the one big button.
+  const skip = glyph ? doc.createElement('button') : makeButton(doc, 'mc-practice-skip', skipLabel);
+  if (glyph) { skip.type = 'button'; skip.className = 'mc-practice-skip mc-hands-link'; skip.textContent = skipLabel; }
   el.querySelector('.mc-practice-actions')!.append(on, skip);
   on.addEventListener('click', () => onOn(on));
   skip.addEventListener('click', onSkip);
+  return on;
 }
 
 async function startCamera(hands: PracticeHands, on: HTMLButtonElement): Promise<{ ok: boolean; why?: string }> {
@@ -279,7 +286,13 @@ export interface HandsConsentOptions {
   skipLabel?: string;
   /** The camera came on (first try, or a later Try again). */
   onOn?: () => void;
+  /** A centred modal over the canvas (the tour's opening card), focused,
+   *  Escape = the skip button. Otherwise the small card bottom left. A camera
+   *  that would not start drops the modal: the tour plays on behind it. */
+  modal?: boolean;
 }
+
+let consentIds = 0;
 
 /** "Use your hands": the practice's consent card, at the start of the tour
  *  or any time in it. The camera starts only on its button; a camera that
@@ -287,16 +300,36 @@ export interface HandsConsentOptions {
 export function askForHands(o: HandsConsentOptions): HandsConsent {
   const el = o.doc.createElement('section');
   el.className = 'mc-practice mc-hands-consent';
-  el.setAttribute('aria-label', HANDS_TITLE);
-  o.doc.body.append(el);
+  // The modal's backdrop (below the tour bar, so its buttons stay usable).
+  const shell = o.modal ? o.doc.createElement('div') : null;
+  const unModal = (): void => {
+    if (!shell) return;
+    shell.classList.remove('is-modal');
+    el.classList.remove('is-modal');
+    el.removeAttribute('role'); el.removeAttribute('aria-modal'); el.removeAttribute('aria-labelledby');
+    el.setAttribute('aria-label', HANDS_TITLE);
+  };
+  if (shell) {
+    shell.className = 'mc-hands-modal is-modal';
+    el.classList.add('is-modal');
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    shell.append(el);
+    o.doc.body.append(shell);
+  } else {
+    el.setAttribute('aria-label', HANDS_TITLE);
+    o.doc.body.append(el);
+  }
+  const gone = (): void => { el.remove(); shell?.remove(); };
   let settle: (c: HandsChoice) => void = () => undefined;
   const result = new Promise<HandsChoice>((r) => { settle = (c) => { settle = () => undefined; r(c); }; });
   let closed = false;
-  const close = (): void => { if (closed) return; closed = true; el.remove(); settle('skip'); };
+  const close = (): void => { if (closed) return; closed = true; gone(); settle('skip'); };
   async function start(on: HTMLButtonElement): Promise<void> {
     const r = await startCamera(o.hands, on);
     if (closed) { if (r.ok) await o.hands.set(false).catch(() => undefined); return; }
-    if (r.ok) { closed = true; el.remove(); settle('on'); o.onOn?.(); return; }
+    if (r.ok) { closed = true; gone(); settle('on'); o.onOn?.(); return; }
+    unModal();
     el.innerHTML = `<h2 class="mc-practice-title"></h2><p class="mc-practice-text mc-practice-off"></p><p class="mc-practice-why"></p><div class="mc-practice-actions"></div>`;
     el.querySelector('.mc-practice-title')!.textContent = HANDS_TITLE;
     el.querySelector('.mc-practice-off')!.textContent = PRACTICE_NO_CAMERA;
@@ -309,6 +342,20 @@ export function askForHands(o: HandsConsentOptions): HandsConsent {
     el.querySelector('.mc-practice-actions')!.append(again, shut);
     settle('no-camera');
   }
-  renderConsent(el, HANDS_TITLE, (on) => { void start(on); }, close, HANDS_HOW, o.skipLabel ?? 'Not now');
+  const on = o.modal
+    ? renderConsent(el, HANDS_TITLE, (b) => { void start(b); }, close, HANDS_FIRST_PRIVACY, o.skipLabel ?? 'Not now', '✋', HANDS_FIRST_TEXT)
+    : renderConsent(el, HANDS_TITLE, (b) => { void start(b); }, close, HANDS_HOW, o.skipLabel ?? 'Not now');
+  if (shell) {
+    const title = el.querySelector<HTMLElement>('.mc-practice-title')!;
+    title.id = `mc-hands-title-${++consentIds}`;
+    el.setAttribute('aria-labelledby', title.id);
+    // Escape is the skip button ("Watch without camera"), while it is a modal.
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !el.classList.contains('is-modal')) return;
+      e.preventDefault();
+      el.querySelector<HTMLButtonElement>('.mc-practice-skip')?.click();
+    });
+    try { on.focus({ preventScroll: true }); } catch { /* not focusable here */ }
+  }
   return { el, result, close };
 }

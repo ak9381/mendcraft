@@ -4,7 +4,7 @@
 // (for anything a model proposes) held in a Proposal until kept.
 import '@a2ui/lit/v0_9';
 import { MessageProcessor } from '@a2ui/web_core/v0_9';
-import { cameraTransform, fitRects, focusOnInsets, focusWholeBoard, lerpCamera, MIN_Z, panBy, ROOM_MIN_Z, twoHandCamera, zoomAbout, type Camera, type Viewport } from './camera';
+import { cameraTransform, fitRects, fitRectsIn, focusOnInsets, focusWholeBoard, lerpCamera, MIN_Z, panBy, ROOM_MIN_Z, twoHandCamera, zoomAbout, type Camera, type Viewport } from './camera';
 import { isTypingTarget, stepZoom, wheelIntent, zoomCameraTo } from './canvasNav';
 import { mountZoomHud } from './zoomHud';
 import { attachBoardDrag } from './boardDrag';
@@ -2947,12 +2947,26 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     if (!o.quiet) say(`Editing ${f.title}. Say “show everything” to zoom out.`);
   }
   /** `quiet`: the hint is not said (the boot report must stay on screen). */
-  async function overview(o: { quiet?: boolean } = {}): Promise<void> {
+  /** `right`: more of the right edge to keep clear (the judges tour's panel). */
+  async function overview(o: { quiet?: boolean; right?: number } = {}): Promise<void> {
     focusId = null; phoneOverview = phoneShell; sync(); clearDock();
     const list = reg.list().filter((f) => !f.away);
-    // Leave the hand cluster's lane on the right free (it sits on the edge).
     const v = vp();
-    await flyTo(fitRects(list.map((f) => f.rect), { w: Math.max(320, v.w - clusterInset()), h: v.h }, Math.max(56, barH())));
+    // A room board is as tall as its tiles (its stored height is only the
+    // floor, and one last seen at a focus width keeps a stale one): frame
+    // the height it really has now, at its own width.
+    const rects = list.map((f) => {
+      if (!isRoomBoard(f.id)) return f.rect;
+      const el = world.querySelector<HTMLElement>(`[data-frame="${CSS.escape(f.id)}"]`);
+      return { ...f.rect, h: Math.max(f.rect.h, el?.offsetHeight ?? 0) };
+    });
+    if (phoneShell) { await flyTo(fitRects(rects, { w: Math.max(320, v.w - clusterInset()), h: v.h }, Math.max(56, barH()))); }
+    else {
+      // Clear of the top bar, the hand cluster's lane on the right and the
+      // bottom chrome (engine bar, phones strip): every board fully in view.
+      const right = Math.min(Math.max(clusterInset(), o.right ?? 0), Math.max(0, v.w - 320));
+      await flyTo(fitRectsIn(rects, v, { top: barH(), right, bottom: bottomInset() }, 24));
+    }
     if (!o.quiet) say(list.length ? `${list.length} boards. Pick one, or say “go to …”.` : `Let's build something fun. Say “show tools” to get started.`);
   }
   function newBoard(): void {
@@ -5420,7 +5434,7 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     fourSendFrame(hands, now);
     if (handPracticeSubs.size && hands.length) {
       const cursors = handPointer?.cursors?.() ?? [];
-      handPractice({ kind: 'palmCursor', cursors: cursors.length, locked: !!handPointer?.handsLocked?.() });
+      handPractice({ kind: 'palmCursor', cursors: cursors.length, locked: !!handPointer?.handsLocked?.(), hands: hands.length });
     }
   }
   // Four-finger send (fourSend.ts): four fingers up, thumb in, held, then
@@ -7902,6 +7916,21 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
         return { ok: handsOn === on };
       },
       onEvent: (cb: (ev: HandPracticeEvent) => void): (() => void) => { handPracticeSubs.add(cb); return () => { handPracticeSubs.delete(cb); }; },
+      /** The tour's hand warm up: a small board to fist-drag, shown in the
+       *  overview; remove() takes it away again without a trace (no history,
+       *  no status line, nothing stored). */
+      practiceBoard(): { remove(): void } {
+        const f = reg.add('note', 'Practice board');
+        sync(); void overview({ quiet: true });
+        return {
+          remove: () => {
+            if (!reg.get(f.id)) return;
+            reg.remove(f.id); delete surfaces[f.id]; delete drawings[f.id];
+            if (focusId === f.id) focusId = null;
+            sync(); void overview({ quiet: true });
+          },
+        };
+      },
       /** Someone registered their face and hands this session (the Register scan). */
       registered: (): boolean => !!loadOwner(regStorage),
       /** The same Register scan the canvas offers (face, left palm, right
@@ -7957,7 +7986,7 @@ export type CanvasHandle = ReturnType<typeof mountCanvas>;
  *  palm cursor on screen, a fist tap (click), a fist grab, a board moved by a
  *  held fist, a two-fist zoom step, a held button gesture that fired. */
 export type HandPracticeEvent =
-  | { kind: 'palmCursor'; cursors: number; locked: boolean }
+  | { kind: 'palmCursor'; cursors: number; locked: boolean; /** Hands the camera sees in this frame. */ hands?: number }
   | { kind: 'fistTap'; target: string | null }
   | { kind: 'fistGrab'; target: string | null }
   | { kind: 'boardMove'; frameId: string }
