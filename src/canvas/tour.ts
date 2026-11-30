@@ -115,6 +115,8 @@ export interface TourCtx {
 
 export interface TourStep {
   caption: string;
+  /** A model answers in this step: the AI activity drawer shows it. */
+  models?: boolean;
   run(c: TourCtx): Promise<void>;
   /** The real moment this simulated step stands for: a clip of our footage
    *  shown in the "Real room" card while the step runs. */
@@ -134,11 +136,11 @@ export const TOUR_STEPS: readonly TourStep[] = [
     await c.until(() => c.phones() >= 2, 6000);
     await c.hold(2500);
   } },
-  { caption: 'Ask for a dashboard. Nano drafts it on this device (0 B sent), then Gemini refines it.', async run(c) {
+  { caption: 'Ask for a dashboard. Nano drafts it on this device (0 B sent), then Gemini refines it.', models: true, async run(c) {
     await c.type('Build me a dashboard to control all my devices');
     await c.review();
   } },
-  { caption: 'Nothing changes until you approve. The review shows the plan and a receipt of what left the device.', realRoom: 'desk', async run(c) {
+  { caption: 'Nothing changes until you approve. The review shows the plan and a receipt of what left the device.', realRoom: 'desk', models: true, async run(c) {
     await c.hold(3500);
     await c.approve();
     await c.until(() => tileOn(c.root, GIMBAL), 8000);
@@ -158,7 +160,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     await c.press(GIMBAL, 'Follow me');
     await c.hold(2800);
   } },
-  { caption: '“Draw the floor plan.” Gemini drafts checked geometry, and you review it.', async run(c) {
+  { caption: '“Draw the floor plan.” Gemini drafts checked geometry, and you review it.', models: true, async run(c) {
     await c.type('Draw the floor plan');
     await c.review();
     await c.hold(3000);
@@ -166,7 +168,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     await c.until(() => !!c.root.querySelector('mc-plan-board svg, .mc-plan-board svg'), 6000);
     await c.hold(2500);
   } },
-  { caption: '“Add a study next to bedroom 2.” One edit, decided on this device.', async run(c) {
+  { caption: '“Add a study next to bedroom 2.” One edit, decided on this device.', models: true, async run(c) {
     await c.type('Add a study next to bedroom 2');
     await c.review();
     await c.hold(3000);
@@ -177,7 +179,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     await c.type('Make it 3D');
     await c.hold(3500);
   } },
-  { caption: '“Add Kannada.” Gemini writes a language pack. It is checked, then you approve it.', async run(c) {
+  { caption: '“Add Kannada.” Gemini writes a language pack. It is checked, then you approve it.', models: true, async run(c) {
     await c.type('Add Kannada');
     await c.review();
     await c.hold(3000);
@@ -267,6 +269,8 @@ export interface TourPlayerOptions {
   /** The press that asks for the monitor is a real one (the browser lets it
    *  open a tab). Default: navigator.userActivation, true where unknown. */
   userActive?: () => boolean;
+  /** Show the canvas's AI activity drawer (model steps, not Show all boards). */
+  showAiActivity?: () => void;
 }
 
 export interface TourPlayer {
@@ -762,6 +766,7 @@ export function createTourPlayer(o: TourPlayerOptions): TourPlayer {
           // The hands card (camera off, Try again) sits where the clip would.
           realRoom.show(showingAll || handsCard ? null : steps[i]!.realRoom ?? null);
           showMonPop(i);
+          if (steps[i]!.models && !showingAll) { try { o.showAiActivity?.(); } catch { /* best effort */ } }
           try { await steps[i]!.run(ctx); } catch (err) { o.onError?.(i, err); }
           // A paused tour stays on this step until Play (or Next).
           while (paused && !rush && !gone) await sleep(80);

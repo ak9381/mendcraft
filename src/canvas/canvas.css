@@ -2281,7 +2281,7 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
 .mc-tour-note { margin: 0; padding: 6px 8px; border-radius: 10px; background: #EEF4FF; border: 1px solid #A9C1F0; color: #173A7A; font-size: 13px; text-wrap: pretty; }
 .mc-tour-note[hidden] { display: none; }
 /* The AI monitor prompt (first build step): the Next popup's look, at the top. */
-.mc-tour-monpop { z-index: 10061; }
+.mc-tour-pop.mc-tour-monpop { z-index: 10061; max-width: min(640px, calc(100vw - 32px)); }
 .mc-tour-monpop-glyph { color: #1a73e8; font-weight: 700; animation: none; }
 .mc-tour-monpop-actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .mc-tour-pop.mc-tour-monpop .mc-btn.mc-tour-monpop-later { min-height: 36px; font-size: 14px; font-weight: 500; background: #FFFFFF; color: #5A3A10; }

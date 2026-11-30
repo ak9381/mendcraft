@@ -7902,6 +7902,9 @@ export function mountCanvas(root: HTMLElement, opts: CanvasOptions = {}) {
     edgeLayout: () => edgeLayout(),
     /** Phones paired now (the SIM ones too): the judges tour waits for both. */
     pairedPhones: (): number => pairFirst.phones().length,
+    /** The AI activity drawer, opened as an overlay (it folds away after the
+     *  turn, as when a model works): the judges tour shows it on model steps. */
+    showAiActivity: (): void => { if (aiPanel.hidden) showAi(true); },
     sendBoard,
     /** The laptop hands, for a guide that teaches them (the judges tour's
      *  practice): turn them on or off through the Hands button's own path, and

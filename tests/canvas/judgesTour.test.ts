@@ -439,9 +439,12 @@ describe('the whole tour on the real canvas', () => {
     expect([...root.querySelectorAll('button')].some((b) => /Read aloud: Off/.test(b.textContent ?? ''))).toBe(true);
     const errors: string[] = [];
     const reached: number[] = [];
+    const aiShown: number[] = [];
+    let aiOpenSeen = false;
     const p = createTourPlayer({
       root, badge: tourBadgeText(r), sleep: tick, typeMs: 1,
       paired: () => !!h.edgeLayout().right, phones: () => h.pairedPhones(),
+      showAiActivity: () => { aiShown.push(p.step()); h.showAiActivity(); },
       onError: (i, e) => errors.push(`${i + 1}: ${e instanceof Error ? e.message : String(e)}`),
     });
     expect(document.querySelector('.mc-tour-badge')?.textContent).toBe('Demo · prepared AI answers · simulated devices');
@@ -455,6 +458,7 @@ describe('the whole tour on the real canvas', () => {
       if (clip) clips.add(`${p.step()}:${clip}`);
       const chip = root.querySelector('.mc-review-dialog:not([hidden]) .mc-review-engine')?.textContent;
       if (chip && !engines.includes(chip)) engines.push(chip);
+      if (root.querySelector<HTMLElement>('.mc-ai') && !root.querySelector<HTMLElement>('.mc-ai')!.hidden) aiOpenSeen = true;
     }, 50);
     try {
       await p.start();
@@ -487,6 +491,10 @@ describe('the whole tour on the real canvas', () => {
     // (e) the end.
     expect(document.querySelector('.mc-tour-end-line')?.textContent).toBe(TOUR_END_LINE);
     fullRun = boardState(root, h);
+    // The model steps opened the AI activity drawer (the hand off shows in this tab too).
+    expect(aiShown).toEqual(TOUR_STEPS.flatMap((st, i) => (st.models ? [i] : [])));
+    expect(aiShown).toEqual([1, 2, 6, 7, 9]);
+    expect(aiOpenSeen).toBe(true);
     // The AI monitor heard both models work, every message labelled a demo,
     // with the sizes the prepared requests would send (never real bytes).
     {
