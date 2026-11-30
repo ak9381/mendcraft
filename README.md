@@ -23,7 +23,7 @@ approve.
 <sub>A real frame from the demo video: the dashboard Nano drafted and Gemini improved,
 right after I approved it (29 Nov, laptop screen recording).</sub>
 
-**Demo video:** VIDEO_URL
+**Demo video:** https://youtu.be/MrvMCqVQ_kA
 
 Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 12 Nov 2026).
 
