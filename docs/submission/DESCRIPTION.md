@@ -12,7 +12,7 @@ and Gemini in the cloud.*
 
 About 1 in 6 people, 1.3 billion by the WHO's count, live with a disability,
 and for many of them keyboards, mice and touch screens are slow or painful.
-My mother is one of them, and she is the first person we built it for. She has arthritis, she is an
+My mother is one of them, and she is Mendcraft's first customer. She has arthritis, she is an
 interior designer, and her first language is Kannada. Most apps are
 English-only, and most smart-home apps send camera, voice and data to the
 cloud. We wanted something she could run with her voice and her hands, in her
