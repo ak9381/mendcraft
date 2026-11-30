@@ -53,6 +53,12 @@ describe('resolveGesture', () => {
     expect(a).toEqual({ kind: 'click', el: { id: 'approve' }, label: 'Approve' });
   });
 
+  it('on the judges tour end card, R thumbs up opens Try it live; a review still wins', () => {
+    const live = '.mc-tour-end .mc-tour-live';
+    expect(resolveGesture(bind('R:thumbsUp'), env({ visible: { [live]: 'live' }, highlighted: 'restart' }))).toEqual({ kind: 'click', el: { id: 'live' }, label: 'Try it live' });
+    expect(resolveGesture(bind('R:thumbsUp'), env({ visible: { [live]: 'live', '.mc-review-approve': 'approve' } }))).toEqual({ kind: 'click', el: { id: 'approve' }, label: 'Approve' });
+  });
+
   it('R thumbs up presses the palm-highlighted button when nothing is under review', () => {
     expect(resolveGesture(bind('R:thumbsUp'), env({ highlighted: 'save' }))).toEqual({ kind: 'click', el: { id: 'save' }, label: 'Press' });
     expect(resolveGesture(bind('R:thumbsUp'), env()).kind).toBe('none');

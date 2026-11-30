@@ -236,6 +236,8 @@ function recordReply(key: string, reply: string, meta: RecordedMeta): void {
   book[key] = { ...meta, recordedAt: new Date().toISOString(), source: 'recorded', reply: redactForCloud(reply, [], { phones: false }).text };
 }
 if (recordOn) mcWindow.__mcRecording = { inFlight: 0, skipped: [] };
+/** The tour player is running "Show all boards" (no think time then). */
+let tourRushing: () => boolean = () => false;
 const engines = recordOn
   ? recordingEngines(liveEngines, recordReply, {
       modelOf: (id) => (id === 'nano' ? 'gemini-nano (Chrome built-in)' : remoteSettings().cloudModel),
@@ -244,7 +246,8 @@ const engines = recordOn
     })
   : tourMod && tourReplies
     // The tour: a readable think time per lane (the replies are unchanged).
-    ? tourMod.pacedEngines(createReplayEngines(tourReplies.replies, { recorded: tourReplies.recorded, liveShape: tourReplies.liveShape }), { nano: 1600, gemini: 2600 })
+    // "Show all boards" skips the think time (tourRushing, set once the player is up).
+    ? tourMod.pacedEngines(createReplayEngines(tourReplies.replies, { recorded: tourReplies.recorded, liveShape: tourReplies.liveShape }), { nano: 1600, gemini: 2600 }, undefined, () => tourRushing())
     : replayOn ? createReplayEngines(mcWindow.__mcFixtures?.replies ?? {}, { recorded: mcWindow.__mcFixtures?.recorded, liveShape: mcWindow.__mcFixtures?.liveShape }) : liveEngines;
 // Test build + ?sim=1, or the tour: the devices a run registers (simulated, labelled SIM).
 const simDevices = tourMod ? fixtureDevices(tourMod.TOUR_DEVICES) : replayOn || recordOn ? fixtureDevices(mcWindow.__mcFixtures?.devices) : null;
@@ -549,6 +552,9 @@ if (tourMod && tourReplies && handle) {
     hands: h.hands,
     onError: (step, err) => console.warn(`[mendcraft] tour step ${step + 1}: ${err instanceof Error ? err.message : String(err)}`),
   });
+  tourRushing = () => player.rushing();
+  // Leaving the page: the camera the tour turned on goes off (the tour has no other).
+  window.addEventListener('pagehide', () => { if (h.hands.isOn()) void h.hands.set(false); });
   afterFirstPaint(() => { setTimeout(() => { void player.start(); }, 1200); });
 }
 

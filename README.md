@@ -54,7 +54,11 @@ Built from scratch for the Firebase **#BuildHybridAI** hackathon (first commit 1
    fist to move a board, two fists to zoom, right thumbs up approves a prepared
    review. Close other tabs using the camera first; if it is busy or blocked
    the tour says so and offers **Try again**. Press **Try it live** at any
-   point to open the real canvas.
+   point to open the real canvas. Short on time? **Show all boards** runs the
+   rest of the tour at once and zooms out to every board it built. **Use my
+   hands** (same consent card, camera only on its button) lets you press the
+   tour's own buttons with an open palm and a fist tap; on the last card a
+   held right thumbs up opens Try it live.
 2. **Live app:** open **https://mendcraft.web.app** in desktop Chrome with
    Gemini Nano turned on (`chrome://flags`, "Gemma 4 for Built-in AI", then
    relaunch). Without Nano it still works on Gemini and says so on screen.

@@ -2250,8 +2250,13 @@ mc-row > * { flex: 1 1 280px; min-width: 0; }
    zoom controls, clear of the tour panel. */
 .mc-tour.is-practice .mc-tour-pause,
 .mc-tour.is-practice .mc-tour-hands,
+.mc-tour.is-practice .mc-tour-use-hands,
+.mc-tour.is-showing-all .mc-tour-hands,
 .mc-tour.is-ended .mc-tour-hands { display: none; }
 .mc-tour-end-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* "Use my hands" on: the button reads Hands off. The consent card is the practice's. */
+.mc-tour.is-hands .mc-tour-use-hands { border-color: #9A5F1C; color: #7A4A12; }
+.mc-practice-how-line { margin: 0; color: #5A544B; font-size: 13px; text-wrap: pretty; }
 .mc-practice {
   position: fixed; left: 16px; bottom: 92px; z-index: 10045;
   width: min(340px, calc(100vw - 32px)); max-height: calc(100vh - 120px); overflow: auto;

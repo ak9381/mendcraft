@@ -6,7 +6,13 @@ speaker, stand and phones are simulated; a badge says "Demo · prepared AI
 answers · simulated devices" the whole time. At the approve, lamp and gimbal
 steps a "Real room" card plays short clips of our own footage, labelled "Real
 room · our footage, 28–29 Nov". No microphone, no keys. Press **Try it live** to
-open the real canvas.
+open the real canvas. **Show all boards** skips ahead: it runs every step left
+at once and zooms out to show every board. **Use my hands** turns on hand
+control at any point (it asks first, the camera starts only on **Turn on
+camera**): point with an open palm and close and open your hand to press Show
+all boards, Next step, Pause, Restart or Try it live. On the last card a held
+right thumbs up also opens Try it live. The camera turns off on Restart or when
+you leave.
 
 **Optional, with the camera:** the last tour step, "Now try it with your hands"
 (or the **Try with your hands** button in the tour controls), asks first and

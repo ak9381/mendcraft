@@ -7,11 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { HandPracticeEvent } from '../../src/canvas/canvasApp';
 import {
-  createPractice, PRACTICE_CONSENT, PRACTICE_FINISH, PRACTICE_ITEMS, PRACTICE_LOOK, PRACTICE_NO_CAMERA, PRACTICE_TITLE,
+  createPractice, HANDS_TITLE, PRACTICE_CONSENT, PRACTICE_FINISH, PRACTICE_ITEMS, PRACTICE_LOOK, PRACTICE_NO_CAMERA, PRACTICE_TITLE,
   type PracticeHands,
 } from '../../src/canvas/tourPractice';
 import { createTourPlayer, PRACTICE_REVIEW_ASK, TOUR_END_LINE, type TourStep } from '../../src/canvas/tour';
 import { LAPTOP_GESTURES } from '../../src/canvas/gestureBindings';
+import { HAND_PRESS, INTERACTIVE } from '../../src/canvas/handPointer';
 
 /** A fake recognizer: the hands API the canvas gives, driven by the test. */
 function fakeHands(start: { ok: boolean; why?: string } = { ok: true }) {
@@ -265,5 +266,127 @@ describe('the practice in the tour player', () => {
     const main = readFileSync('src/canvas/canvasMain.ts', 'utf8');
     expect(main).toContain('hands: h.hands,');
     expect(main).toMatch(/autoHands: phoneShell \|\| tourOn \? false/);
+  });
+
+  it('practice with the camera already on: no second consent, and it leaves the camera on', async () => {
+    const f = fakeHands();
+    await f.hands.set(true);
+    f.set.mockClear();
+    const p = createPractice({ doc: document, hands: f.hands, openReview: async () => {}, reviewOpen: () => false });
+    const run = p.run();
+    expect(q('.mc-practice-on')).toBeNull();
+    expect(q('.mc-practice-list')).toBeTruthy();
+    expect(q('.mc-practice-done')?.textContent).toBe('Done');
+    f.emit({ kind: 'palmCursor', cursors: 1, locked: false });
+    expect(ticked()).toEqual(['point']);
+    q<HTMLButtonElement>('.mc-practice-done')!.click();
+    expect(await run).toBe('skipped');
+    await p.leave();
+    expect(f.set).not.toHaveBeenCalled();
+    expect(f.isOn()).toBe(true);
+  });
+});
+
+describe('"Use my hands": hand control at any point in the tour', () => {
+  const mini = (log: string[]): TourStep[] => [
+    { caption: 'one', async run(c) { log.push('1'); await c.hold(60_000); log.push('1 done'); } },
+    { caption: 'two', async run(c) { log.push('2'); await c.hold(60_000); } },
+  ];
+
+  it('asks with the practice consent; the camera starts only on its button; Not now leaves it off', async () => {
+    const f = fakeHands();
+    const root = document.createElement('div'); document.body.append(root);
+    const p = createTourPlayer({ root, steps: mini([]), badge: 'b', paired: () => true, sleep: tick, hands: f.hands });
+    void p.start();
+    const use = q<HTMLButtonElement>('.mc-tour-use-hands')!;
+    expect(use.textContent).toBe('Use my hands');
+    use.click();
+    expect(q('.mc-hands-consent .mc-practice-title')?.textContent).toBe(HANDS_TITLE);
+    expect(q('.mc-hands-consent .mc-practice-text')?.textContent).toBe(PRACTICE_CONSENT);
+    expect(q('.mc-hands-consent .mc-practice-on')?.textContent).toBe('Turn on camera');
+    await flush();
+    expect(f.set).not.toHaveBeenCalled();
+    q<HTMLButtonElement>('.mc-hands-consent .mc-practice-skip')!.click();
+    await flush();
+    expect(q('.mc-hands-consent')).toBeNull();
+    expect(f.set).not.toHaveBeenCalled();
+    expect(use.textContent).toBe('Use my hands');
+    p.destroy();
+  });
+
+  it('on: Hands off turns it off; Restart and leaving turn it off', async () => {
+    const f = fakeHands();
+    const root = document.createElement('div'); document.body.append(root);
+    const restart = vi.fn();
+    const p = createTourPlayer({ root, steps: mini([]), badge: 'b', paired: () => true, sleep: tick, hands: f.hands, restart });
+    void p.start();
+    const use = q<HTMLButtonElement>('.mc-tour-use-hands')!;
+    const turnOn = async () => {
+      use.click();
+      q<HTMLButtonElement>('.mc-hands-consent .mc-practice-on')!.click();
+      await vi.waitFor(() => expect(f.isOn()).toBe(true));
+      await vi.waitFor(() => expect(use.textContent).toBe('Hands off'));
+      expect(q('.mc-hands-consent')).toBeNull();
+    };
+    await turnOn();
+    use.click();
+    await vi.waitFor(() => expect(f.isOn()).toBe(false));
+    await vi.waitFor(() => expect(use.textContent).toBe('Use my hands'));
+    await turnOn();
+    q<HTMLButtonElement>('.mc-tour-restart')!.click();
+    expect(restart).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(f.isOn()).toBe(false));
+    await turnOn();
+    p.destroy();
+    await vi.waitFor(() => expect(f.isOn()).toBe(false));
+  });
+
+  it('a fist tap on a tour button presses it and never pauses the tour; the bar stays reachable by the palm', async () => {
+    const f = fakeHands();
+    const root = document.createElement('div'); document.body.append(root);
+    const log: string[] = [];
+    const p = createTourPlayer({ root, steps: mini(log), badge: 'b', paired: () => true, sleep: tick, hands: f.hands });
+    void p.start();
+    await vi.waitFor(() => expect(log).toEqual(['1']));
+    const bar = q('.mc-tour')!;
+    // Reachable: every tour control is a control the hand pointer collects,
+    // and a dialog that scopes the hands never hides the bar.
+    expect(bar.hasAttribute('data-hand-always')).toBe(true);
+    for (const s of ['.mc-tour-pause', '.mc-tour-next', '.mc-tour-restart', '.mc-tour-all', '.mc-tour-use-hands', '.mc-tour-live']) expect(q(s)!.matches(INTERACTIVE), s).toBe(true);
+    // What handPointer does on a fist tap: announce the press, then click.
+    const next = q<HTMLButtonElement>('.mc-tour-next')!;
+    next.dispatchEvent(new CustomEvent(HAND_PRESS, { bubbles: true, composed: true }));
+    next.click();
+    await vi.waitFor(() => expect(log).toEqual(['1', '1 done', '2']));
+    expect(p.isPaused()).toBe(false);
+    const pause = q<HTMLButtonElement>('.mc-tour-pause')!;
+    pause.dispatchEvent(new CustomEvent(HAND_PRESS, { bubbles: true, composed: true }));
+    pause.click();
+    expect(p.isPaused()).toBe(true);
+    pause.click();
+    expect(p.isPaused()).toBe(false);
+    p.destroy();
+  });
+
+  it('Show all boards from the practice leaves it cleanly (camera off) and runs the steps it skipped', async () => {
+    const f = fakeHands();
+    const root = document.createElement('div'); document.body.append(root);
+    const log: string[] = [];
+    const frameAll = vi.fn();
+    const p = createTourPlayer({ root, steps: mini(log), badge: 'b', paired: () => true, sleep: tick, hands: f.hands, frameAll });
+    const run = p.start();
+    await vi.waitFor(() => expect(log).toEqual(['1']));
+    q<HTMLButtonElement>('.mc-tour-hands')!.click();
+    await vi.waitFor(() => expect(q('.mc-practice-on')).toBeTruthy());
+    q<HTMLButtonElement>('.mc-practice-on')!.click();
+    await vi.waitFor(() => expect(f.isOn()).toBe(true));
+    q<HTMLButtonElement>('.mc-tour-all')!.click();
+    await run;
+    expect(log).toEqual(['1', '1 done', '2']);
+    expect(f.isOn()).toBe(false);
+    expect(q('.mc-practice')).toBeNull();
+    expect(p.ended()).toBe(true);
+    expect(frameAll).toHaveBeenCalledOnce();
+    expect(q('.mc-tour-end-line')?.textContent).toBe(TOUR_END_LINE);
   });
 });

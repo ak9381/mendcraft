@@ -141,6 +141,57 @@ describe('the player: Pause, Play, Next, Restart, her click', () => {
     expect(document.querySelector<HTMLAnchorElement>('.mc-tour-end .mc-tour-live')?.getAttribute('href')).toBe('/canvas.html');
   });
 
+  it('Show all boards runs every step left with no holds, even paused, then frames the boards; no camera', async () => {
+    const root = document.createElement('div'); document.body.append(root);
+    const log: string[] = [];
+    const frameAll = vi.fn();
+    const hands = { isOn: () => false, set: vi.fn(async () => ({ ok: true })), onEvent: () => () => undefined };
+    const steps: TourStep[] = [
+      { caption: 'one', async run(c) { log.push('1'); await c.hold(60_000); log.push('1 done'); } },
+      { caption: 'two', async run(c) { log.push('2'); await c.hold(60_000); await c.type('x'); log.push('2 done'); } },
+      { caption: 'three', async run(c) { log.push('3'); await c.hold(60_000); log.push('3 done'); } },
+    ];
+    const form = document.createElement('form'); form.className = 'mc-say';
+    const input = document.createElement('input'); input.id = 'mc-say-in'; form.append(input); root.append(form);
+    const p = createTourPlayer({ root, steps, badge: 'b', paired: () => true, sleep: tick, typeMs: 10_000, frameAll, hands });
+    expect(document.querySelector('.mc-tour-all')?.textContent).toBe('Show all boards');
+    const run = p.start();
+    await vi.waitFor(() => expect(log).toEqual(['1']));
+    p.pause();
+    document.querySelector<HTMLButtonElement>('.mc-tour-all')!.click();
+    expect(p.rushing()).toBe(true);
+    // Nothing pauses it now (her click, the Pause button).
+    root.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(p.isPaused()).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>('.mc-tour-pause')!.disabled).toBe(true);
+    const t0 = Date.now();
+    await run;
+    expect(Date.now() - t0).toBeLessThan(3000);
+    expect(log).toEqual(['1', '1 done', '2', '2 done', '3', '3 done']);
+    expect(p.ended()).toBe(true);
+    expect(p.rushing()).toBe(false);
+    expect(frameAll).toHaveBeenCalledOnce();
+    expect(document.querySelector('.mc-tour-end-line')?.textContent).toBe(TOUR_END_LINE);
+    expect(hands.set).not.toHaveBeenCalled();
+    expect(document.querySelector('.mc-practice')).toBeNull();
+    // Pressed again at the end: it frames the boards again.
+    document.querySelector<HTMLButtonElement>('.mc-tour-all')!.click();
+    expect(frameAll).toHaveBeenCalledTimes(2);
+  });
+
+  it('pacing skips the think time while Show all boards runs', async () => {
+    const waits: number[] = [];
+    let fast = true;
+    const e = pacedEngines(createReplayEngines({ 'nano.board': 'R' }, {}), { nano: 1600 }, async (ms) => { waits.push(ms); }, () => fast).nano!('board')!;
+    expect(await e.stream('p', () => undefined)).toBe('R');
+    expect(waits).toEqual([]);
+    fast = false;
+    await e.stream('p', () => undefined);
+    expect(waits).toEqual([1600]);
+    const main = readFileSync('src/canvas/canvasMain.ts', 'utf8');
+    expect(main).toContain('tourRushing = () => player.rushing();');
+  });
+
   it('a click on the canvas pauses; Play resumes; Restart restarts', async () => {
     const root = document.createElement('div'); document.body.append(root);
     const log: string[] = [];
@@ -283,6 +334,17 @@ describe('the Real room card: our footage beside the simulated steps', () => {
   });
 });
 
+/** What a finished tour leaves on the canvas: the boards and the tiles. */
+function boardState(root: HTMLElement, h: CanvasHandle): { boards: string[]; tiles: string[]; lamp: unknown; lang: string } {
+  return {
+    boards: h.frames().map((f) => f.title).sort(),
+    tiles: [...root.querySelectorAll<HTMLElement>('[data-mc-tile]')].map((t) => t.dataset.mcTile!).sort(),
+    lamp: h.store.get('wiz-lamp-1'),
+    lang: document.documentElement.lang,
+  };
+}
+let fullRun: ReturnType<typeof boardState> | null = null;
+
 describe('the whole tour on the real canvas', () => {
   let handle: CanvasHandle | null = null;
   afterEach(() => { handle?.destroy(); handle = null; document.body.innerHTML = ''; vi.unstubAllGlobals(); setReplayPrepared(false); });
@@ -356,8 +418,58 @@ describe('the whole tour on the real canvas', () => {
     expect([...clips].sort()).toEqual(['0:phone-board', '2:desk', '3:lamp', '5:gimbal']);
     // (e) the end.
     expect(document.querySelector('.mc-tour-end-line')?.textContent).toBe(TOUR_END_LINE);
+    fullRun = boardState(root, h);
     // No model, relay or device call left the page.
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(wsSpy).not.toHaveBeenCalled();
+  }, 180_000);
+
+  it('Show all boards, pressed paused on step 1, ends with the same boards as a full run, all in view; no camera', async () => {
+    expect(fullRun, 'the full run above ran first').toBeTruthy();
+    if (!globalThis.matchMedia) (globalThis as { matchMedia?: unknown }).matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no network in the tour'); }));
+    const r = await loadTourReplies();
+    setReplayPrepared(!tourAllRecorded(r));
+    const sim = fixtureDevices(TOUR_DEVICES)!;
+    const root = document.createElement('div'); document.body.append(root);
+    let rushing = () => false;
+    const h = handle = mountCanvas(root, {
+      autoHands: false, reducedMotion: true, sim: true, tour: true, fresh: true, simStand: true,
+      engines: pacedEngines(createReplayEngines(r.replies, { recorded: r.recorded, liveShape: r.liveShape }), { nano: 300, gemini: 300 }, undefined, () => rushing()),
+      devices: sim.devices, deviceLabels: sim.labels, artifactBy: () => 'replay',
+      artifactInfo: (id) => (h.snapshot().surfaces[id] ? { by: 'replay', at: Date.UTC(2026, 10, 29) } : undefined),
+    });
+    const set = vi.spyOn(h.hands, 'set');
+    const errors: string[] = [];
+    const langs = new Set<string>();
+    const p = createTourPlayer({
+      root, badge: tourBadgeText(r), sleep: tick, typeMs: 1, hands: h.hands,
+      paired: () => !!h.edgeLayout().right,
+      onError: (i, e) => errors.push(`${i + 1}: ${e instanceof Error ? e.message : String(e)}`),
+    });
+    rushing = () => p.rushing();
+    // The canvas's own Show everything frames the boards at the end.
+    const everything = root.querySelector<HTMLElement>('[data-cmd=everything]')!;
+    let framed = 0;
+    everything.addEventListener('click', () => { framed++; });
+    // With no holds Kannada is on screen only briefly: watch the attribute itself.
+    const langWatch = new MutationObserver(() => langs.add(document.documentElement.lang));
+    langWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    const watch = setInterval(() => langs.add(document.documentElement.lang), 20);
+    const run = p.start();
+    await vi.waitFor(() => expect(p.step()).toBe(0));
+    p.pause();
+    document.querySelector<HTMLButtonElement>('.mc-tour-all')!.click();
+    try { await run; } finally { clearInterval(watch); langWatch.disconnect(); }
+    expect(errors, h.statusSince(0).join(' | ')).toEqual([]);
+    expect(p.ended()).toBe(true);
+    expect(boardState(root, h)).toEqual(fullRun);
+    expect(langs.has('kn')).toBe(true);
+    expect(document.documentElement.lang).toBe('en');
+    expect(framed).toBe(1);
+    expect(root.dataset.mode).toBe('overview');
+    expect(document.querySelector('.mc-tour-end-line')?.textContent).toBe(TOUR_END_LINE);
+    expect(set).not.toHaveBeenCalled();
+    expect(h.hands.isOn()).toBe(false);
   }, 180_000);
 });
